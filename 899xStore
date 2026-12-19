@@ -1,0 +1,2103 @@
+-- ProjectAces | Army Pets Hub v2 (Cosmic Glass 3-Column UI + Sidebar Tabs + BoostFPS + F2 Hotkey)
+-- Game: Summon a Pet Army
+if getgenv().TwoK then pcall(getgenv().TwoK.Stop) end
+
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local VU = game:GetService("VirtualUser")
+local Stats = game:GetService("Stats")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
+local CoreGui = game:GetService("CoreGui")
+local lp = Players.LocalPlayer
+
+local Remotes = RS:WaitForChild("Remotes")
+local Punch = Remotes:WaitForChild("Punch")
+local PadStep = Remotes:WaitForChild("PadStep")
+local ArmyAction = Remotes:WaitForChild("ArmyAction")
+local UpgradeAction = Remotes:FindFirstChild("UpgradeAction")
+local AdminDrum = Remotes:FindFirstChild("AdminDrum")
+local AdminRF = Remotes:FindFirstChild("Admin")
+local Announce = Remotes:FindFirstChild("Announce")
+local SoulChoice = Remotes:WaitForChild("SoulChoice")
+local Soul = Remotes:WaitForChild("Soul")
+local CoinsAwarded = Remotes:FindFirstChild("CoinsAwarded")
+
+local Shared = (function()
+	local ok, s = pcall(function() return RS:WaitForChild("Shared", 10) end)
+	return ok and s or RS:FindFirstChild("Shared")
+end)()
+local Config = (function()
+	if not Shared then return {} end
+	local ok, m = pcall(function() return require(Shared:WaitForChild("Config", 10)) end)
+	return (ok and type(m) == "table") and m or {}
+end)()
+local ArmyRules = (function()
+	if not Shared then return nil end
+	local ok, m = pcall(function() return require(Shared:WaitForChild("ArmyRules", 10)) end)
+	return (ok and type(m) == "table") and m or nil
+end)()
+
+local ZONE_COUNT = 14
+local GAME_NAME = "Summon a Pet Army"
+local SAVE_FILE = "ProjectAces_ArmyPets_v2_Config.json"
+
+local BG_ASSET_ID = "rbxassetid://0"
+local BG_LOCAL_FILE = "sung-jinwoo-dope-3840x2160-20241.jpg"
+
+local DEFAULT_FLAGS = {
+	AutoFarm = false, FarmZone = 0, FarmTime = 20,
+	AutoPunch = true, PunchDelay = 0.95, PunchRange = 11, Approach = true,
+	AutoWarpRare = true,
+	AutoEquipBest = false, EquipDelay = 8,
+	SpeedOn = false, Speed = 74, JumpOn = false, Jump = 80,
+	God = false, Fly = false, FlySpeed = 120,
+	PetGod = true, PetHP = 1, PetPinMax = true, PetLockDelay = 0.03,
+	AntiAFK = true, AFKInterval = 45, AFKWalk = true, AFKJump = true, KickGuard = true,
+	AutoDrum = false, DrumMult = 1, MoneyMult = 1,
+	PassCmd = false, PassCoins = false,
+	AdminDrumRide = false, AdminDrumArg = "none",
+	-- BoostFPS
+	FPSBoost = false,
+	FPSRemoveEffects = true,
+	FPSLowTerrain = true,
+	FPSUnlockCap = true,
+	FPSTargetCap = 240,
+	-- Auto-Soul
+	AutoSoul = false,
+	SoulMinRarity = "Common",
+	ReleaseBelowRarity = false,
+	AutoEquipAfterSummon = false,
+}
+
+local RARITY_ORDER = (type(Config.RarityOrder) == "table" and #Config.RarityOrder > 0) and Config.RarityOrder or {
+	"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret", "Eternal", "Divine", "Transcendent",
+}
+local SOUL_RARITIES = RARITY_ORDER
+local SOUL_RARITY_RANK = {}
+for i, r in ipairs(SOUL_RARITIES) do
+	SOUL_RARITY_RANK[r] = i
+	SOUL_RARITY_RANK[string.lower(r)] = i
+end
+local SOUL_RARITY_COLOR = {
+	Common = Color3.fromRGB(148, 163, 184),
+	Uncommon = Color3.fromRGB(52, 211, 153),
+	Rare = Color3.fromRGB(56, 189, 248),
+	Epic = Color3.fromRGB(167, 139, 250),
+	Legendary = Color3.fromRGB(251, 191, 36),
+	Mythic = Color3.fromRGB(244, 114, 182),
+	Secret = Color3.fromRGB(248, 113, 113),
+	Eternal = Color3.fromRGB(34, 211, 238),
+	Divine = Color3.fromRGB(253, 224, 71),
+	Transcendent = Color3.fromRGB(192, 132, 252),
+}
+local function normalizeSoulRarity(v)
+	if type(v) ~= "string" then return SOUL_RARITIES[1] or "Common" end
+	local rank = SOUL_RARITY_RANK[v] or SOUL_RARITY_RANK[string.lower(v)]
+	return (rank and SOUL_RARITIES[rank]) or SOUL_RARITIES[1] or "Common"
+end
+
+local function cloneFlags(src)
+	local out = {}
+	for k, v in pairs(src) do out[k] = v end
+	return out
+end
+
+-- Cosmic Dark Glass (#060913 base, indigo/violet-blue glass, #1D63FF / #38BDF8 / #22D3EE glow)
+local THEME = {
+	BgDeep = Color3.fromRGB(6, 9, 19),           -- #060913
+	BgMid = Color3.fromRGB(14, 18, 46),
+	Surface = Color3.fromRGB(16, 22, 48),
+	SurfaceSoft = Color3.fromRGB(24, 32, 68),
+	SurfaceHover = Color3.fromRGB(34, 46, 96),
+	GlassTop = Color3.fromRGB(30, 36, 92),
+	GlassBottom = Color3.fromRGB(11, 16, 42),
+	Border = Color3.fromRGB(56, 80, 150),
+	BorderStrong = Color3.fromRGB(56, 189, 248),
+	Accent = Color3.fromRGB(29, 99, 255),        -- #1D63FF
+	AccentBright = Color3.fromRGB(56, 189, 248), -- #38BDF8
+	Cyan = Color3.fromRGB(34, 211, 238),         -- #22D3EE
+	Violet = Color3.fromRGB(124, 58, 237),
+	Indigo = Color3.fromRGB(67, 56, 202),
+	Online = Color3.fromRGB(52, 211, 153),
+	Warn = Color3.fromRGB(250, 204, 21),
+	Danger = Color3.fromRGB(239, 68, 68),
+	TextMain = Color3.fromRGB(241, 245, 255),
+	TextSub = Color3.fromRGB(148, 163, 204),
+	TextAccent = Color3.fromRGB(125, 211, 252),
+	OnBg = Color3.fromRGB(29, 99, 255),
+	OffBg = Color3.fromRGB(42, 50, 86),
+	Knob = Color3.fromRGB(255, 255, 255),
+	Overlay = Color3.fromRGB(6, 9, 19),
+	Aura = Color3.fromRGB(29, 99, 255),
+}
+local WHITE = Color3.new(1, 1, 1)
+
+-- Toggle keybind defaults + validation (F2 default, custom keys persist via SaveConfig/LoadConfig)
+local DEFAULT_TOGGLE_KEY = Enum.KeyCode.F2
+local BLOCKED_TOGGLE_KEYS = { Unknown = true, Escape = true, Slash = true }
+local function isValidToggleKey(kc)
+	if typeof(kc) ~= "EnumItem" or kc.EnumType ~= Enum.KeyCode then return false end
+	return not BLOCKED_TOGGLE_KEYS[kc.Name]
+end
+local function keyFromName(name)
+	if type(name) ~= "string" or name == "" then return nil end
+	local ok, kc = pcall(function() return Enum.KeyCode[name] end)
+	if ok and isValidToggleKey(kc) then return kc end
+	return nil
+end
+
+local Hub = {
+	Running = true, Lang = "th", Gen = 0, UIGen = 0, Building = false, Booted = false,
+	StartClock = os.clock(),
+	Conns = {}, Sync = {},
+	PetBase = setmetatable({}, { __mode = "k" }),
+	AFKCount = 0, LastAFK = 0, LastStatus = "Ready",
+	ToggleKey = DEFAULT_TOGGLE_KEY,
+	WaitingKeybind = false,
+	UIScalePct = 100,
+	BGEnabled = true,
+	BGTransparency = 0.35,
+	OverlayTransparency = 0.42,
+	AuraAnim = true,
+	AutoSave = true,
+	ShowFloatBtn = true,
+	ShowFpsHud = true,
+	SnowEnabled = true,
+	SnowAnim = true,
+	Patch = { Cmd = { base = nil, written = nil }, Income = { base = nil, written = nil } },
+	Flags = cloneFlags(DEFAULT_FLAGS),
+	FPSBackup = nil,
+	UI = nil,
+}
+getgenv().TwoK = Hub
+
+-- ================= AUTO-SAVE / LOAD =================
+local function canFS()
+	return type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
+end
+
+function Hub.SaveConfig(silent)
+	if not canFS() then
+		if not silent then Hub.LastStatus = "FS not supported" end
+		return false
+	end
+	local payload = {
+		Lang = Hub.Lang,
+		ToggleKey = (isValidToggleKey(Hub.ToggleKey) and Hub.ToggleKey or DEFAULT_TOGGLE_KEY).Name,
+		UIScalePct = Hub.UIScalePct,
+		BGEnabled = Hub.BGEnabled,
+		BGTransparency = Hub.BGTransparency,
+		OverlayTransparency = Hub.OverlayTransparency,
+		AuraAnim = Hub.AuraAnim,
+		AutoSave = Hub.AutoSave,
+		ShowFloatBtn = Hub.ShowFloatBtn,
+		ShowFpsHud = Hub.ShowFpsHud,
+		SnowEnabled = Hub.SnowEnabled,
+		Flags = cloneFlags(Hub.Flags),
+	}
+	local ok, encoded = pcall(function() return HttpService:JSONEncode(payload) end)
+	if not ok or not encoded then return false end
+	local okW = pcall(writefile, SAVE_FILE, encoded)
+	if okW then
+		if not silent then Hub.LastStatus = "Saved config" end
+		return true
+	end
+	return false
+end
+
+function Hub.LoadConfig()
+	if not canFS() then return false end
+	local okEx, exists = pcall(isfile, SAVE_FILE)
+	if not (okEx and exists) then return false end
+	local okR, raw = pcall(readfile, SAVE_FILE)
+	if not (okR and type(raw) == "string") then return false end
+	local okD, data = pcall(function() return HttpService:JSONDecode(raw) end)
+	if not (okD and type(data) == "table") then return false end
+
+	if data.Lang == "th" or data.Lang == "en" then Hub.Lang = data.Lang end
+	if type(data.UIScalePct) == "number" then Hub.UIScalePct = math.clamp(data.UIScalePct, 70, 130) end
+	if type(data.BGEnabled) == "boolean" then Hub.BGEnabled = data.BGEnabled end
+	if type(data.BGTransparency) == "number" then Hub.BGTransparency = math.clamp(data.BGTransparency, 0, 0.85) end
+	if type(data.OverlayTransparency) == "number" then Hub.OverlayTransparency = math.clamp(data.OverlayTransparency, 0.1, 0.92) end
+	if type(data.AuraAnim) == "boolean" then Hub.AuraAnim = data.AuraAnim end
+	if type(data.AutoSave) == "boolean" then Hub.AutoSave = data.AutoSave end
+	if type(data.ShowFloatBtn) == "boolean" then Hub.ShowFloatBtn = data.ShowFloatBtn end
+	if type(data.ShowFpsHud) == "boolean" then Hub.ShowFpsHud = data.ShowFpsHud end
+	if type(data.SnowEnabled) == "boolean" then Hub.SnowEnabled = data.SnowEnabled end
+
+	-- Validated keybind: invalid/blocked/corrupt names fall back to F2
+	if data.ToggleKey ~= nil then
+		Hub.ToggleKey = keyFromName(data.ToggleKey) or DEFAULT_TOGGLE_KEY
+	end
+
+	if type(data.Flags) == "table" then
+		for k, def in pairs(DEFAULT_FLAGS) do
+			local v = data.Flags[k]
+			if type(v) == type(def) then Hub.Flags[k] = v end
+		end
+	end
+	Hub.Flags.SoulMinRarity = normalizeSoulRarity(Hub.Flags.SoulMinRarity)
+	Hub.LastStatus = "Loaded config"
+	return true
+end
+
+local function autoSaveTick()
+	if Hub.Building or not Hub.AutoSave then return end
+	Hub.SaveConfig(true)
+end
+
+-- ================= i18n =================
+local STR = {
+	title = { th = "ProjectAces", en = "ProjectAces" },
+	subtitle = { th = "ARMY PETS HUB V2", en = "ARMY PETS HUB V2" },
+	search = { th = "ค้นหาเมนู...", en = "Search menu..." },
+	banner_title = { th = "ProjectAces Hub", en = "ProjectAces Hub" },
+	banner_sub = { th = "Grey Theme • Crisp Readability", en = "Grey Theme • Crisp Readability" },
+	banner_badge = { th = "พร้อมใช้งาน", en = "Ready" },
+	banner_desc = { th = "แก้บัคครบ + แยกหมวด BoostFPS\nบันทึกค่าอัตโนมัติ", en = "Bug-fixed + BoostFPS tab\nAuto-save enabled" },
+	expand_all = { th = "ขยายทั้งหมด", en = "Expand all" },
+	collapse_all = { th = "พับทั้งหมด", en = "Collapse all" },
+	live_stats = { th = "สถิติสด", en = "Live Stats" },
+	quick_info = { th = "ข้อมูลด่วน", en = "Quick Info" },
+	uptime = { th = "เวลาใช้งาน", en = "Uptime" },
+	game_lbl = { th = "เกม", en = "Game" },
+	lang_lbl = { th = "ภาษา", en = "Language" },
+	scale_lbl = { th = "ขนาด UI", en = "UI Scale" },
+	tab_farm = { th = "ฟาร์ม", en = "FARM" },
+	tab_drum = { th = "กลอง/เงิน", en = "DRUM" },
+	tab_pet = { th = "สัตว์เลี้ยง", en = "PETS" },
+	tab_soul = { th = "วิญญาณ", en = "SOULS" },
+	tab_player = { th = "ผู้เล่น/AFK", en = "PLAYER" },
+	tab_fps = { th = "BoostFPS", en = "BoostFPS" },
+	tab_settings = { th = "ตั้งค่า", en = "SETTINGS" },
+	sec_autofarm = { th = "ฟาร์มอัตโนมัติ", en = "AUTO FARM" },
+	sec_autofarm_desc = { th = "วาปโซน ตีมอน และจัดการกองทัพเรียลไทม์", en = "Zone warp, auto punch & army controls" },
+	tg_farm = { th = "Auto Farm (วาปทุกโซน)", en = "Auto Farm (all zones)" },
+	sl_farmtime = { th = "เวลาต่อโซน", en = "Time per zone" },
+	tg_punch = { th = "Auto Punch", en = "Auto Punch" },
+	sl_punchdelay = { th = "ดีเลย์การตี", en = "Punch delay" },
+	sl_punchrange = { th = "ระยะยืนตี", en = "Punch range" },
+	tg_approach = { th = "เดินเข้าหามอนอัตโนมัติ", en = "Auto approach mob" },
+	tg_warprare = { th = "วาปตามประกาศ Rare/Legend", en = "Warp on rare announce" },
+	sec_equip = { th = "กองทัพ", en = "ARMY" },
+	tg_equip = { th = "Auto Equip Best (วนซ้ำ)", en = "Auto Equip Best (loop)" },
+	sl_equipdelay = { th = "หน่วง EquipBest", en = "EquipBest interval" },
+	btn_equipnow = { th = "Equip Best เดี๋ยวนี้", en = "Equip Best now" },
+	sec_drum = { th = "ตีกลอง & เงิน", en = "DRUM & MONEY" },
+	tg_autodrum = { th = "ตีกลองอัตโนมัติ", en = "Auto Drum" },
+	sl_drummult = { th = "คูณตีกลอง CmdRate x", en = "Drum multiplier (CmdRate x)" },
+	tg_passcmd = { th = "เปิด Pass Command x2 (client)", en = "Force Pass Command x2" },
+	sl_moneymult = { th = "คูณเงิน Income x", en = "Money multiplier (Income x)" },
+	tg_passcoins = { th = "เปิด Pass Coins x2 + EarnAnywhere", en = "Force Pass Coins x2" },
+	btn_buydrum = { th = "วาปไปศาล + ซื้ออัปเกรด Drum", en = "Warp shrine + buy Drum" },
+	sec_admdrum = { th = "ตีกลองแอดมิน & แอดมิน", en = "ADMIN DRUM & PANEL" },
+	btn_adm_drum = { th = "ยิง AdminDrum", en = "Fire AdminDrum" },
+	tg_adm_ride = { th = "วาปขึ้นกลองแอดมิน + ตี", en = "Warp to admin drum" },
+	btn_admin_check = { th = "ตรวจสิทธิ์แอดมิน", en = "Check admin rights" },
+	btn_admin_info = { th = "เรียก Admin: info", en = "Call Admin: info" },
+	btn_admin_abuse = { th = "ลอง AdminAbuse / AdminDrum", en = "Try AdminAbuse / Drum" },
+	btn_admin_unlock = { th = "ปลดล็อคทุกโซน (client)", en = "Unlock all zones" },
+	sec_pet = { th = "เลือดสัตว์เลี้ยง & อมตะ", en = "PET HP & IMMORTAL" },
+	tg_petgod = { th = "Pet God (ล็อคเลือดสัตว์)", en = "Pet God (lock pet HP)" },
+	sl_pethp = { th = "ตัวคูณเลือดสัตว์", en = "Pet HP multiplier" },
+	btn_petfull = { th = "เติมเลือดสัตว์ทันที", en = "Refill pets now" },
+	tg_immortal = { th = "สัตว์เลี้ยงไม่โดนดาเมจ (HARD LOCK)", en = "Pets Immortal (HARD LOCK)" },
+	tg_immortal_desc = { th = "ดัก Attribute HP ต่อตัว คืนค่าในเฟรมเดียวกัน", en = "Per-pet HP hook, same-frame restore" },
+	tg_pinmax = { th = "ตรึง MaxHP กันเซิร์ฟลดเพดาน", en = "Pin MaxHP (client)" },
+	sl_lockdelay = { th = "ความถี่ลำเลียงเลือด", en = "Re-lock tick rate" },
+	btn_petrelock = { th = "รีล็อคสัตว์ทั้งหมด", en = "Re-lock all pets" },
+	btn_petunlock = { th = "ปลดล็อค/เคลียร์ hook", en = "Unlock / clear hooks" },
+	sec_move = { th = "การเคลื่อนที่", en = "MOVEMENT" },
+	tg_speed = { th = "เปิด WalkSpeed", en = "Enable WalkSpeed" },
+	sl_speed = { th = "WalkSpeed", en = "WalkSpeed" },
+	tg_jump = { th = "เปิด JumpPower", en = "Enable JumpPower" },
+	sl_jump = { th = "JumpPower", en = "JumpPower" },
+	tg_god = { th = "God Mode (เลือดไม่ลด)", en = "God Mode" },
+	tg_fly = { th = "Fly (WASD + Space/Ctrl)", en = "Fly" },
+	sl_flyspeed = { th = "ความเร็วบิน", en = "Fly speed" },
+	btn_home = { th = "กลับแคมป์", en = "Back to camp" },
+	sec_afk = { th = "กันเด้ง AFK", en = "ANTI-AFK" },
+	tg_afk = { th = "Anti-AFK หลัก", en = "Main Anti-AFK" },
+	sl_afkint = { th = "ช่วงเวลาปลุก", en = "Wake interval" },
+	tg_afkwalk = { th = "ขยับตัวเล็กน้อย", en = "Micro walk" },
+	tg_afkjump = { th = "กระโดดเป็นระยะ", en = "Periodic jump" },
+	tg_kickguard = { th = "Kick Guard (รีจอย)", en = "Kick Guard" },
+	btn_afktest = { th = "ทดสอบปลุก 1 ครั้ง", en = "Test wake now" },
+	-- BoostFPS
+	sec_fps = { th = "บูสต์ FPS & ลดแลค", en = "FPS BOOST & OPTIMIZER" },
+	sec_fps_desc = { th = "ลดภาระกราฟิก เอฟเฟกต์ และปลดล็อกเฟรมเรต", en = "Lower graphics, effects & unlock FPS cap" },
+	tg_fps_boost = { th = "เปิดโหมด BoostFPS", en = "Enable BoostFPS mode" },
+	tg_fps_fx = { th = "ปิดเอฟเฟกต์แสง/เงา/เบลอ", en = "Disable post-FX & shadows" },
+	tg_fps_terrain = { th = "ลดคุณภาพ Terrain & พาร์ติเคิล", en = "Low terrain & particles" },
+	tg_fps_unlock = { th = "ปลดล็อกเพดาน FPS (executor)", en = "Unlock FPS cap" },
+	sl_fps_cap = { th = "เพดาน FPS เป้าหมาย", en = "Target FPS cap" },
+	btn_fps_now = { th = "บูสต์ FPS ทันที", en = "Boost FPS now" },
+	btn_fps_restore = { th = "คืนค่ากราฟิกเดิม", en = "Restore graphics" },
+	-- Settings
+	sec_ui = { th = "ตั้งค่าเมนู, บันทึกออโต้ & พื้นหลัง", en = "UI, AUTO-SAVE & BG" },
+	tg_autosave = { th = "บันทึกค่าออโต้ (Auto-Save)", en = "Auto-Save Config" },
+	btn_save_now = { th = "บันทึกค่าตอนนี้", en = "Save config now" },
+	btn_reset_cfg = { th = "รีเซ็ตค่าเริ่มต้น", en = "Reset defaults" },
+	btn_set_key = { th = "ตั้งปุ่มปิด/เปิดเมนูเอง", en = "Set Menu Toggle Key" },
+	tg_float_btn = { th = "ปุ่มลอยเปิด/ปิดเมนู (PA)", en = "Floating Toggle Button" },
+	tg_bg_img = { th = "เปิดพื้นหลัง / ออร่า", en = "Enable BG / Aura" },
+	tg_aura_anim = { th = "แอนิเมชันแสงออร่าขยับ", en = "Animate Aura" },
+	sl_bg_alpha = { th = "ความโปร่งใสรูปพื้นหลัง", en = "BG Image Transparency" },
+	sl_ov_alpha = { th = "ความโปร่งใสชั้นทับพื้นหลัง", en = "Overlay Opacity" },
+	sl_scale = { th = "ขนาดหน้าต่าง UI", en = "UI Scale" },
+	dd_lang = { th = "สลับภาษา (TH / EN)", en = "Switch Language (TH / EN)" },
+	btn_reset_key = { th = "รีเซ็ตปุ่มเมนูเป็น F2", en = "Reset Toggle Key to F2" },
+	tg_fps_hud = { th = "แสดง FPS บนปุ่มลอย (ตอนย่อเมนู)", en = "Show FPS on floating pill" },
+	menu_lbl = { th = "เมนู", en = "MENU" },
+	quick_lbl = { th = "สถานะด่วน (แตะเพื่อสลับ)", en = "QUICK STATUS (tap to toggle)" },
+	qs_farm = { th = "Auto Farm", en = "Auto Farm" },
+	qs_punch = { th = "Auto Punch", en = "Auto Punch" },
+	qs_petgod = { th = "Pet God", en = "Pet God" },
+	qs_afk = { th = "Anti-AFK", en = "Anti-AFK" },
+	qs_fps = { th = "BoostFPS", en = "BoostFPS" },
+	preset_farm = { th = "⚡ พรีเซ็ตฟาร์ม", en = "⚡ Farm Preset" },
+	preset_applied = { th = "ใช้พรีเซ็ตฟาร์มแล้ว", en = "Farm preset applied" },
+	hotkey_lbl = { th = "ปุ่มลัด", en = "Hotkey" },
+	card_toggle = { th = "แตะเพื่อเปิด/ปิด", en = "Tap to toggle" },
+	card_run = { th = "แตะเพื่อใช้งาน", en = "Tap to run" },
+	desc_drum = { th = "ตีกลอง ตัวคูณเงิน และแผงแอดมิน", en = "Drum, money multipliers & admin panel" },
+	desc_pet = { th = "ล็อคเลือดสัตว์เลี้ยง อมตะ และฮาร์ดล็อค", en = "Pet HP lock, immortal & hard lock" },
+	desc_soul = { th = "อัญเชิญ/ปล่อยวิญญาณอัตโนมัติตามระดับความหายาก", en = "Auto-summon & release souls by rarity" },
+	sec_soul = { th = "ระบบวิญญาณอัตโนมัติ (Auto-Soul)", en = "AUTO-SOUL" },
+	tg_autosoul = { th = "Auto-Soul", en = "Auto-Soul" },
+	dd_soul_rarity = { th = "เก็บระดับตั้งแต่", en = "Keep at or above" },
+	tg_soul_release = { th = "ปล่อยวิญญาณต่ำกว่าระดับ", en = "Release below rarity" },
+	sec_soul_army = { th = "กองทัพ (Army)", en = "Army" },
+	btn_soul_equip = { th = "Equip กองทัพที่ดีที่สุด", en = "Equip best army" },
+	tg_soul_autoequip = { th = "Equip Best อัตโนมัติหลังอัญเชิญ", en = "Auto equip best after summon" },
+	soul_info_title = { th = "วิธีทำงาน", en = "How souls work" },
+	soul_info_body = { th = "วิญญาณที่มีระดับเท่ากับหรือสูงกว่าที่เลือกจะถูกอัญเชิญอัตโนมัติ หากต่ำกว่าจะถูกปล่อยเมื่อเปิดปุ่มปล่อยวิญญาณ มิฉะนั้นจะปล่อยให้หมดเวลา วิญญาณบอสไม่มีระดับและนับเป็นระดับสูงสุดเสมอ", en = "Anything at or above the chosen rarity is summoned. Below it is released when the release toggle is on, otherwise left to time out. Boss souls have no rarity and always count as top rank." },
+	soul_stats_title = { th = "สถิติวิญญาณ (Soul Stats)", en = "Soul Stats" },
+	soul_st_souls = { th = "วิญญาณ", en = "Souls" },
+	soul_st_summon = { th = "อัญเชิญ", en = "Summoned" },
+	soul_st_release = { th = "ปล่อย", en = "Released" },
+	soul_st_coins = { th = "เหรียญ", en = "Coins" },
+	soul_st_rarity = { th = "แยกระดับความหายาก", en = "Rarity Breakdown" },
+	soul_st_nodata = { th = "ยังไม่มีข้อมูล", en = "No data" },
+	soul_st_reset = { th = "รีเซ็ตสถิติ", en = "Reset Stats" },
+	soul_st_reset_done = { th = "รีเซ็ตสถิติวิญญาณแล้ว", en = "Soul stats reset" },
+	desc_player = { th = "การเคลื่อนที่ และกันเด้ง AFK", en = "Movement & anti-AFK" },
+	desc_settings = { th = "เมนู บันทึก ปุ่มลัด และเอฟเฟกต์", en = "UI, saving, hotkey & VFX" },
+	search_results = { th = "ผลการค้นหาทุกหมวด", en = "Search results across all tabs" },
+	fps_lbl = { th = "FPS", en = "FPS" },
+	ping_lbl = { th = "PING (ms)", en = "PING (ms)" },
+	tg_snow = { th = "เอฟเฟกต์หิมะตก", en = "Snowfall VFX" },
+	key_wait = { th = "กดปุ่มที่ต้องการ... (คลิกซ้ำ = ยกเลิก)", en = "Press any key... (click again = cancel)" },
+	key_set = { th = "ตั้งปุ่มเมนู: ", en = "Toggle key: " },
+	key_cancel = { th = "ยกเลิกการตั้งปุ่ม", en = "Keybind cancelled" },
+	key_invalid = { th = "ปุ่มนี้ใช้ไม่ได้ ลองปุ่มอื่น", en = "Key not allowed, try another" },
+	key_hint = { th = "คลิกขวา = รีเซ็ต F2", en = "Right-click = reset F2" },
+	boot_1 = { th = "กำลังโหลดค่าที่บันทึก...", en = "Loading saved config..." },
+	boot_2 = { th = "เชื่อมต่อรีโมท...", en = "Hooking remotes..." },
+	boot_3 = { th = "สร้างหน้าต่างเมนู...", en = "Building interface..." },
+	boot_4 = { th = "พร้อมใช้งาน!", en = "Ready!" },
+}
+local function T(k)
+	local e = STR[k]
+	if not e then return k end
+	return e[Hub.Lang] or e.th
+end
+
+-- Public keybind API (safe without UI; refreshes labels + autosaves when UI exists)
+function Hub.SetToggleKey(kc, silent)
+	if not isValidToggleKey(kc) then return false end
+	Hub.ToggleKey = kc; Hub.WaitingKeybind = false
+	local ui = Hub.UI
+	if ui and ui.RefreshKeyLabels then pcall(ui.RefreshKeyLabels) end
+	autoSaveTick()
+	if not silent and ui and ui.Notify then pcall(ui.Notify, T("key_set") .. kc.Name, 2.2) end
+	return true
+end
+function Hub.ResetToggleKey(silent) return Hub.SetToggleKey(DEFAULT_TOGGLE_KEY, silent) end
+
+-- ================= BOOST FPS =================
+local function captureFPSBackup()
+	if Hub.FPSBackup then return end
+	Hub.FPSBackup = {
+		GlobalShadows = Lighting.GlobalShadows,
+		Technology = pcall(function() return Lighting.Technology end) and Lighting.Technology or nil,
+		Effects = {},
+		Parts = {},
+	}
+	for _, d in ipairs(Lighting:GetDescendants()) do
+		if d:IsA("PostEffect") or d:IsA("Atmosphere") then
+			Hub.FPSBackup.Effects[#Hub.FPSBackup.Effects + 1] = { obj = d, enabled = (d:IsA("PostEffect") and d.Enabled or nil) }
+		end
+	end
+end
+
+function Hub.ApplyFPSBoost()
+	captureFPSBackup()
+	local f = Hub.Flags
+	pcall(function()
+		local terrain = workspace:FindFirstChildOfClass("Terrain")
+		if terrain and f.FPSLowTerrain then
+			terrain.WaterWaveSize = 0
+			terrain.WaterWaveSpeed = 0
+			terrain.WaterReflectance = 0
+			terrain.WaterTransparency = 1
+		end
+	end)
+	if f.FPSRemoveEffects then
+		pcall(function() Lighting.GlobalShadows = false end)
+		for _, d in ipairs(Lighting:GetDescendants()) do
+			if d:IsA("PostEffect") then pcall(function() d.Enabled = false end) end
+		end
+	end
+	if f.FPSLowTerrain then
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+				pcall(function() obj.Enabled = false end)
+			elseif obj:IsA("BasePart") then
+				pcall(function() obj.Material = Enum.Material.SmoothPlastic; obj.CastShadow = false end)
+			end
+		end
+	end
+	if f.FPSUnlockCap and type(setfpscap) == "function" then
+		pcall(setfpscap, f.FPSTargetCap or 240)
+	end
+	Hub.LastStatus = "FPS Boosted"
+end
+
+function Hub.RestoreFPS()
+	local bk = Hub.FPSBackup
+	if not bk then return end
+	pcall(function() Lighting.GlobalShadows = bk.GlobalShadows end)
+	for _, item in ipairs(bk.Effects) do
+		if item.obj and item.obj.Parent and item.enabled ~= nil then
+			pcall(function() item.obj.Enabled = item.enabled end)
+		end
+	end
+	if type(setfpscap) == "function" then pcall(setfpscap, 60) end
+	Hub.LastStatus = "FPS Restored"
+end
+
+-- ================= HELPERS =================
+local function resolveBGImage()
+	local candidates = { BG_LOCAL_FILE, "sung-jinwoo-dope-3840x2160-20241.jpg", "ProjectAces_BG.jpg", "ProjectAces_BG.png" }
+	if type(getcustomasset) == "function" and type(isfile) == "function" then
+		for _, name in ipairs(candidates) do
+			local ok, exists = pcall(isfile, name)
+			if ok and exists then
+				local okImg, asset = pcall(getcustomasset, name)
+				if okImg and asset then BG_LOCAL_FILE = name; return asset end
+			end
+		end
+	end
+	if BG_ASSET_ID and BG_ASSET_ID ~= "" and BG_ASSET_ID ~= "rbxassetid://0" then return BG_ASSET_ID end
+	return nil
+end
+
+local function fmtTime(sec)
+	sec = math.max(0, math.floor(sec))
+	local m = math.floor(sec / 60); local s = sec % 60
+	if m >= 60 then return string.format("%dh %02dm", math.floor(m / 60), m % 60) end
+	return string.format("%dm %02ds", m, s)
+end
+local function char() local c = lp.Character; return (c and c.Parent) and c or nil end
+local function hrp() local c = char(); return c and c:FindFirstChild("HumanoidRootPart") end
+local function hmd() local c = char(); return c and c:FindFirstChildOfClass("Humanoid") end
+local function mobPos(m)
+	local ok, cf = pcall(function() return m:GetPivot() end)
+	if ok and cf then return cf.Position end
+	local p = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart")
+	return p and p.Position
+end
+local function mobAlive(m)
+	local hp = m:GetAttribute("HP")
+	if hp ~= nil then return hp > 0 end
+	local h = m:FindFirstChildOfClass("Humanoid")
+	return h and h.Health > 0 or false
+end
+local function nearestMob(maxDist)
+	local h = hrp(); local wc = workspace:FindFirstChild("WildCreatures")
+	if not (h and wc) then return nil end
+	local best, bd = nil, maxDist
+	for _, m in ipairs(wc:GetChildren()) do
+		if mobAlive(m) then
+			local p = mobPos(m)
+			if p then local d = (p - h.Position).Magnitude; if d < bd then bd, best = d, m end end
+		end
+	end
+	return best, bd
+end
+local function moveNear(m)
+	local c, h = char(), hrp(); local p = mobPos(m)
+	if not (c and h and p) then return end
+	local hm = hmd(); if hm then pcall(function() hm.Sit = false end) end
+	pcall(function() c:PivotTo(CFrame.new(p + Vector3.new(0, 3, 6))) end)
+end
+local lastPunch = 0
+local function punchOnce()
+	if os.clock() - lastPunch < Hub.Flags.PunchDelay * 0.85 then return end
+	local m = nearestMob(Hub.Flags.PunchRange + 90); if not m then return end
+	local h, p = hrp(), mobPos(m); if not (h and p) then return end
+	if (p - h.Position).Magnitude > Hub.Flags.PunchRange then
+		if not Hub.Flags.Approach then return end
+		moveNear(m); task.wait(0.04)
+		local h2, p2 = hrp(), mobPos(m)
+		if not (h2 and p2) or (p2 - h2.Position).Magnitude > Hub.Flags.PunchRange then return end
+	end
+	lastPunch = os.clock()
+	pcall(function() Punch:FireServer(m) end)
+end
+local function warpToZone(n)
+	local camp = workspace:FindFirstChild("Camp"); local pads = camp and camp:FindFirstChild("Pads")
+	local pad = pads and pads:FindFirstChild("Pad_Zone" .. n); if not pad then return false end
+	local touch = pad:FindFirstChild("Touch") or pad:FindFirstChild("Base")
+	local c, h = char(), hrp(); if not (c and h and touch) then return false end
+	pcall(function() c:PivotTo(CFrame.new(touch.Position + Vector3.new(0, 3, 0))) end)
+	task.wait(0.3); pcall(function() PadStep:FireServer(n) end); task.wait(0.2)
+	return true
+end
+local function setStatus(txt)
+	Hub.LastStatus = tostring(txt)
+	if Hub.UI and Hub.UI.Notify then pcall(function() Hub.UI.Notify(txt, 2.5) end) end
+end
+
+-- ================= DRUM / MONEY =================
+local function myPlot()
+	local camp = workspace:FindFirstChild("Camp"); local plots = camp and camp:FindFirstChild("Plots")
+	local plotNum = lp:GetAttribute("Plot")
+	if not plots then return nil end
+	return plotNum and plots:FindFirstChild("Plot" .. tostring(plotNum)) or nil
+end
+local function drumSpot()
+	local plot = myPlot(); local wd = plot and plot:FindFirstChild("WarDrum")
+	return wd and wd:FindFirstChild("PlaySpot"), wd
+end
+local function adminDrumsFolder()
+	local camp = workspace:FindFirstChild("Camp")
+	return camp and camp:FindFirstChild("AdminDrums")
+end
+local function adminDrumTarget()
+	local ad = adminDrumsFolder(); if not ad then return nil end
+	for _, d in ipairs(ad:GetChildren()) do
+		if d:IsA("Model") then
+			local ps = d:FindFirstChild("PlaySpot", true) or d:FindFirstChild("Skin", true)
+			if ps and ps:IsA("BasePart") then return ps end
+		elseif d:IsA("BasePart") then return d end
+	end
+	return nil
+end
+local function drumTarget()
+	if Hub.Flags.AdminDrumRide then local a = adminDrumTarget(); if a then return a end end
+	return drumSpot()
+end
+local function patchNumber(name, state, mult)
+	local cur = lp:GetAttribute(name)
+	if type(cur) ~= "number" then return end
+	if state.written == nil or cur ~= state.written then state.base = cur end
+	if not state.base or state.base <= 0 then return end
+	mult = math.max(1, tonumber(mult) or 1)
+	local target = state.base * mult
+	if cur ~= target then pcall(function() lp:SetAttribute(name, target) end) end
+	state.written = target
+end
+local function goUpgradeShrine()
+	local camp = workspace:FindFirstChild("Camp"); local m = camp and camp:FindFirstChild("UpgradeTable")
+	local shrine = m and m:FindFirstChild("UpgradeShrine"); local c = char()
+	if not (shrine and c) then return false end
+	local part = shrine:IsA("Model") and (shrine:FindFirstChild("Base") or shrine:FindFirstChildWhichIsA("BasePart")) or nil
+	local pos = part and part.Position or shrine:GetPivot().Position
+	if not pos then return false end
+	pcall(function() c:PivotTo(CFrame.new(pos + Vector3.new(0, 4, 0))) end)
+	return true
+end
+Hub.GoUpgradeShrine = goUpgradeShrine
+
+-- ================= ANTI-AFK =================
+local function afkTick()
+	Hub.AFKCount += 1; Hub.LastAFK = os.time()
+	pcall(function() VU:CaptureController() end)
+	pcall(function() VU:ClickButton2(Vector2.new(0, 0)) end)
+	pcall(function() VU:ClickButton1(Vector2.new(0.5, 0.5)) end)
+	local cam = workspace.CurrentCamera
+	if cam then pcall(function() cam.CFrame = cam.CFrame * CFrame.Angles(0, math.rad(math.random(-2, 2)), 0) end) end
+	if not Hub.Flags.AutoFarm and not Hub.Flags.AutoDrum then
+		local hm = hmd()
+		if hm then
+			if Hub.Flags.AFKWalk then pcall(function() hm:Move(Vector3.new(0, 0, 0.4)); task.wait(0.08); hm:Move(Vector3.new(0, 0, -0.4)); task.wait(0.08); hm:Move(Vector3.zero, false) end) end
+			if Hub.Flags.AFKJump then pcall(function() hm.Jump = true end) end
+		end
+	end
+end
+Hub.AFK = afkTick
+
+-- ================= FLY =================
+local flyBV, flyBG, flyConns = nil, nil, {}
+function Hub.StartFly()
+	if flyBV then return end
+	local h, hm = hrp(), hmd(); if not (h and hm) then return end
+	pcall(function() hm.PlatformStand = true end)
+	flyBV = Instance.new("BodyVelocity"); flyBV.MaxForce = Vector3.new(1e5, 1e5, 1e5); flyBV.Parent = h
+	flyBG = Instance.new("BodyGyro"); flyBG.MaxTorque = Vector3.new(1e5, 1e5, 1e5); flyBG.P = 12000; flyBG.D = 400; flyBG.Parent = h
+	flyConns[#flyConns + 1] = RunService.RenderStepped:Connect(function()
+		if not (Hub.Flags.Fly and flyBV and flyBV.Parent) then return end
+		local cam = workspace.CurrentCamera; if not cam then return end
+		local dir = Vector3.zero
+		if UIS:IsKeyDown(Enum.KeyCode.W) then dir += cam.CFrame.LookVector end
+		if UIS:IsKeyDown(Enum.KeyCode.S) then dir -= cam.CFrame.LookVector end
+		if UIS:IsKeyDown(Enum.KeyCode.A) then dir -= cam.CFrame.RightVector end
+		if UIS:IsKeyDown(Enum.KeyCode.D) then dir += cam.CFrame.RightVector end
+		if UIS:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.yAxis end
+		if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then dir -= Vector3.yAxis end
+		if dir.Magnitude > 0 then dir = dir.Unit end
+		flyBV.Velocity = dir * Hub.Flags.FlySpeed
+		flyBG.CFrame = CFrame.new(h.Position) * cam.CFrame.Rotation
+	end)
+end
+function Hub.StopFly()
+	for _, c in ipairs(flyConns) do pcall(function() c:Disconnect() end) end
+	flyConns = {}
+	if flyBV then pcall(function() flyBV:Destroy() end); flyBV = nil end
+	if flyBG then pcall(function() flyBG:Destroy() end); flyBG = nil end
+	local hm = hmd(); if hm then pcall(function() hm.PlatformStand = false end) end
+end
+
+-- ================= PETS & IMMORTAL HARD LOCK =================
+local function myPets()
+	local out = {}; local fol = workspace:FindFirstChild("Followers"); if not fol then return out end
+	local pre = lp.Name .. "_"
+	for _, p in ipairs(fol:GetChildren()) do if p:IsA("Model") and p.Name:sub(1, #pre) == pre then out[#out + 1] = p end end
+	return out
+end
+local function isMyPet(p) return p and p:IsA("Model") and p.Name:sub(1, #lp.Name + 1) == (lp.Name .. "_") end
+
+local PetLock = { State = setmetatable({}, { __mode = "k" }), Restores = 0, Locked = 0, UID = 0 }
+Hub.PetLock = PetLock
+local detachPet
+
+local function lockTarget(st)
+	local mult = math.clamp(tonumber(Hub.Flags.PetHP) or 1, 1, 1000)
+	local base = tonumber(st.base) or 0; if base <= 0 then base = 1 end
+	return base * mult
+end
+local function applyLock(p, st)
+	if not (p and p.Parent and st and Hub.Running and Hub.Flags.PetGod) then return end
+	local target = lockTarget(st); local wrote = false
+	pcall(function()
+		local maxHP = p:GetAttribute("MaxHP")
+		if type(maxHP) == "number" and maxHP > st.base then st.base = maxHP end
+		local hp = p:GetAttribute("HP")
+		if type(hp) ~= "number" or hp < target - 0.5 then p:SetAttribute("HP", target); wrote = true end
+		if Hub.Flags.PetPinMax and (type(maxHP) ~= "number" or maxHP < target - 0.5) then p:SetAttribute("MaxHP", target) end
+		local hm = p:FindFirstChildOfClass("Humanoid")
+		if hm and hm.Health < hm.MaxHealth then hm.Health = hm.MaxHealth end
+	end)
+	if wrote then PetLock.Restores += 1; st.last = os.clock() end
+end
+detachPet = function(p)
+	local st = PetLock.State[p]
+	if st then
+		for _, c in ipairs(st.conns) do pcall(function() c:Disconnect() end) end
+		PetLock.State[p] = nil; PetLock.Locked = math.max(0, PetLock.Locked - 1)
+	end
+	Hub.PetBase[p] = nil
+end
+local function attachPet(p)
+	if not isMyPet(p) or PetLock.State[p] then return end
+	PetLock.UID += 1
+	local hp = tonumber(p:GetAttribute("HP")) or 0; local maxHP = tonumber(p:GetAttribute("MaxHP")) or 0
+	local st = { base = math.max(maxHP, hp, 1), conns = {}, last = 0, uid = PetLock.UID }
+	Hub.PetBase[p] = st.base; PetLock.State[p] = st; PetLock.Locked += 1
+	pcall(function()
+		st.conns[#st.conns + 1] = p:GetAttributeChangedSignal("HP"):Connect(function() if Hub.Running and Hub.Flags.PetGod then task.defer(applyLock, p, st) end end)
+		st.conns[#st.conns + 1] = p:GetAttributeChangedSignal("MaxHP"):Connect(function()
+			local m = tonumber(p:GetAttribute("MaxHP")) or 0; if m > st.base then st.base = m; Hub.PetBase[p] = m end
+			if Hub.Running and Hub.Flags.PetGod then task.defer(applyLock, p, st) end
+		end)
+		local hm = p:FindFirstChildOfClass("Humanoid")
+		if hm then st.conns[#st.conns + 1] = hm.HealthChanged:Connect(function(h) if Hub.Running and Hub.Flags.PetGod and h < hm.MaxHealth then hm.Health = hm.MaxHealth end end) end
+		st.conns[#st.conns + 1] = p.AncestryChanged:Connect(function(_, par) if not par then detachPet(p) end end)
+		st.conns[#st.conns + 1] = p.Destroying:Connect(function() detachPet(p) end)
+	end)
+	if Hub.Flags.PetGod then applyLock(p, st) end
+end
+local function scanPets()
+	local pets = myPets(); local alive = {}
+	for _, p in ipairs(pets) do alive[p] = true; if not PetLock.State[p] then attachPet(p) end end
+	for p in pairs(PetLock.State) do if not alive[p] or not p.Parent then detachPet(p) end end
+	return #pets
+end
+local function lockPass()
+	local n = 0
+	for p, st in pairs(PetLock.State) do if p.Parent then applyLock(p, st); n += 1 else detachPet(p) end end
+	return n
+end
+function Hub.RefillPets() scanPets(); return lockPass() end
+function Hub.RelockPets() for p in pairs(PetLock.State) do detachPet(p) end; scanPets(); return lockPass() end
+function Hub.ClearPetLock() for p in pairs(PetLock.State) do detachPet(p) end; PetLock.Locked = 0 end
+
+do
+	local function hookFollowers(fol)
+		if not fol then return end
+		if Hub.PetFolConn then pcall(function() Hub.PetFolConn:Disconnect() end) end
+		Hub.PetFolConn = fol.ChildAdded:Connect(function(ch)
+			if isMyPet(ch) then
+				task.defer(function() attachPet(ch); task.wait(0.15); local st = PetLock.State[ch]; if st then applyLock(ch, st) end end)
+			end
+		end)
+	end
+	hookFollowers(workspace:FindFirstChild("Followers"))
+	workspace.ChildAdded:Connect(function(ch) if ch.Name == "Followers" then task.wait(0.2); hookFollowers(ch); task.defer(scanPets) end end)
+end
+
+-- ================= ADMIN =================
+local function tryAdmin(label, ...)
+	local args = table.pack(...)
+	if not AdminRF then setStatus("Admin remote not found"); return end
+	local ok, r = pcall(function() return AdminRF:InvokeServer(table.unpack(args, 1, args.n)) end)
+	setStatus("Admin " .. label .. ": " .. (ok and tostring(r) or ("err " .. tostring(r))))
+end
+local function fireAdminDrum(arg)
+	if not AdminDrum then setStatus("AdminDrum not found"); return end
+	if arg == "none" or arg == nil then pcall(function() AdminDrum:FireServer() end)
+	elseif arg == "1" then pcall(function() AdminDrum:FireServer(1) end)
+	else pcall(function() AdminDrum:FireServer(arg) end) end
+	task.wait(0.4)
+	local ad = adminDrumsFolder()
+	setStatus(ad and ("AdminDrums: " .. #ad:GetChildren()) or "AdminDrums = nil")
+end
+Hub.FireAdminDrum = fireAdminDrum
+
+-- ================= AUTO-SOUL (Verified Soul Event + Range Movement) =================
+local soulPending = {}
+local soulEquipQueued = false
+local SOUL_RANGE = 10
+
+Hub.SoulStats = {
+	startAt = os.clock(),
+	souls = 0,
+	summons = 0,
+	releases = 0,
+	coins = 0,
+	byRarity = {},
+}
+
+function Hub.ResetSoulStats()
+	Hub.SoulStats.startAt = os.clock()
+	Hub.SoulStats.souls = 0
+	Hub.SoulStats.summons = 0
+	Hub.SoulStats.releases = 0
+	Hub.SoulStats.coins = 0
+	Hub.SoulStats.byRarity = {}
+end
+
+local function getSoulRarityName(kind)
+	if ArmyRules and type(ArmyRules.rarity) == "function" then
+		local ok, r = pcall(ArmyRules.rarity, kind)
+		if ok then return r end
+	end
+	return nil
+end
+
+local function soulRank(kind)
+	local rarity = getSoulRarityName(kind)
+	if rarity == nil then
+		return math.huge
+	end
+	return table.find(RARITY_ORDER, rarity) or 1
+end
+
+local function thresholdRank()
+	local minKey = normalizeSoulRarity(Hub.Flags.SoulMinRarity)
+	return table.find(RARITY_ORDER, minKey) or 1
+end
+
+local function getSoulCharacter()
+	local character = lp.Character
+	if not character then return nil end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not root or not humanoid or humanoid.Health <= 0 then return nil end
+	return root, humanoid
+end
+
+local function equipBest()
+	local ok, result = pcall(function()
+		return ArmyAction:InvokeServer("equipBest")
+	end)
+	if not ok or type(result) ~= "table" then
+		return false, "No reply"
+	end
+	if not result.ok then
+		return false, tostring(result.msg or "Failed")
+	end
+	if result.state and type(result.state.army) == "table" then
+		return true, ("%d/%d equipped"):format(#result.state.army, tonumber(result.state.slots) or 0)
+	end
+	return true, "Equipped"
+end
+Hub.EquipBest = equipBest
+
+local function groundUnder(position)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = lp.Character and { lp.Character } or {}
+	local result = workspace:Raycast(position + Vector3.new(0, 50, 0), Vector3.new(0, -300, 0), params)
+	return result and result.Position or nil
+end
+
+local function choosePass()
+	if not (Hub.Running and Hub.Flags.AutoSoul) then return end
+	local root, humanoid = getSoulCharacter()
+	if not root or not humanoid then return end
+
+	local now = os.clock()
+	for id, soulData in pairs(soulPending) do
+		if now > soulData.deadline then
+			soulPending[id] = nil
+		elseif soulData.sentAt then
+			if now - soulData.sentAt > 2.5 then
+				soulPending[id] = nil
+			end
+		elseif now - soulData.born >= 0.9 then
+			local position = soulData.pos
+			local hasPosition = (typeof(position) == "Vector3")
+			local distance = 0
+			if hasPosition then
+				distance = Vector3.new(position.X - root.Position.X, 0, position.Z - root.Position.Z).Magnitude
+			end
+
+			if hasPosition and distance > SOUL_RANGE then
+				if not soulData.walkAt or (now - soulData.walkAt > 0.5) then
+					soulData.walkAt = now
+					local ground = groundUnder(position)
+					pcall(function()
+						humanoid:MoveTo(ground or Vector3.new(position.X, root.Position.Y, position.Z))
+					end)
+				end
+			else
+				pcall(function() SoulChoice:FireServer(id, soulData.action) end)
+				soulData.sentAt = now
+				if soulData.action == "summon" then
+					Hub.SoulStats.summons = Hub.SoulStats.summons + 1
+					Hub.LastStatus = "Auto-Soul: SUMMON (" .. tostring(soulData.rarity or "Boss") .. ")"
+				else
+					Hub.SoulStats.releases = Hub.SoulStats.releases + 1
+					Hub.LastStatus = "Auto-Soul: RELEASE (" .. tostring(soulData.rarity or "Unknown") .. ")"
+				end
+
+				if soulData.action == "summon" and Hub.Flags.AutoEquipAfterSummon and not soulEquipQueued then
+					soulEquipQueued = true
+					local gen = Hub.Gen
+					task.delay(1.2, function()
+						soulEquipQueued = false
+						if Hub.Running and Hub.Gen == gen and Hub.Flags.AutoEquipAfterSummon then
+							local ok, message = equipBest()
+							if ok then
+								Hub.LastStatus = "Auto-Soul: " .. tostring(message)
+							end
+						end
+					end)
+				end
+			end
+		end
+	end
+end
+
+function Hub.SoulTick()
+	pcall(choosePass)
+end
+
+if CoinsAwarded and CoinsAwarded:IsA("RemoteEvent") then
+	Hub.Conns[#Hub.Conns + 1] = CoinsAwarded.OnClientEvent:Connect(function(amount)
+		if not Hub.Running then return end
+		Hub.SoulStats.coins = Hub.SoulStats.coins + (tonumber(amount) or 0)
+	end)
+end
+
+if Soul and Soul:IsA("RemoteEvent") then
+	Hub.Conns[#Hub.Conns + 1] = Soul.OnClientEvent:Connect(function(action, id, data)
+		if not Hub.Running then return end
+		if action == "remove" then
+			soulPending[id] = nil
+			return
+		end
+		if action ~= "add" or type(data) ~= "table" or not data.kind then
+			return
+		end
+
+		Hub.SoulStats.souls = Hub.SoulStats.souls + 1
+		local rarity = getSoulRarityName(data.kind) or "Boss"
+		Hub.SoulStats.byRarity[rarity] = (Hub.SoulStats.byRarity[rarity] or 0) + 1
+
+		if not Hub.Flags.AutoSoul then return end
+
+		local rank = soulRank(data.kind)
+		local choice
+		if rank >= thresholdRank() then
+			choice = "summon"
+		elseif Hub.Flags.ReleaseBelowRarity and not data.tutorial and not data.noRelease then
+			choice = "release"
+		end
+		if not choice then return end
+
+		local now = os.clock()
+		soulPending[id] = {
+			kind = data.kind,
+			rarity = rarity,
+			pos = data.pos,
+			action = choice,
+			born = now,
+			deadline = now + math.max(3, (tonumber(data.life) or 20) - 2),
+		}
+	end)
+end
+
+-- ================= UI (COSMIC GLASS • 3-COLUMN LAYOUT • SIDEBAR TABS) =================
+local function corner(parent, r) local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r or 12); c.Parent = parent; return c end
+local function stroke(parent, col, t, tr)
+	local s = Instance.new("UIStroke"); s.Color = col or THEME.Border; s.Thickness = t or 1; s.Transparency = tr or 0
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; s.Parent = parent; return s
+end
+local function grad(parent, c0, c1, rot)
+	local g = Instance.new("UIGradient"); g.Color = ColorSequence.new(c0, c1); g.Rotation = rot or 90; g.Parent = parent; return g
+end
+local function mkLabel(parent, text, size, font, color, pos, sz, alignX)
+	local l = Instance.new("TextLabel"); l.BackgroundTransparency = 1; l.BorderSizePixel = 0
+	l.Text = text or ""; l.TextSize = size or 12; l.Font = font or Enum.Font.GothamMedium; l.TextColor3 = color or THEME.TextMain
+	l.Position = pos or UDim2.new(); l.Size = sz or UDim2.new(1, 0, 0, 18); l.TextXAlignment = alignX or Enum.TextXAlignment.Left
+	l.TextTruncate = Enum.TextTruncate.AtEnd; l.ZIndex = 2; l.Parent = parent; return l
+end
+-- Glass panel: white base tinted by an indigo -> deep-blue gradient + subtle 1px border
+local function glass(parent, name, radius)
+	local f = Instance.new("Frame"); f.Name = name or "Glass"; f.BackgroundColor3 = WHITE; f.BackgroundTransparency = 0.2; f.BorderSizePixel = 0; f.Parent = parent
+	corner(f, radius or 16); grad(f, THEME.GlassTop, THEME.GlassBottom, 90); stroke(f, THEME.Border, 1, 0.35)
+	return f
+end
+local function makeDraggable(dragHandle, target, conns, onRelease)
+	local dragging, dragStart, startPos, moved = false, nil, nil, false
+	local function track(c) if conns then conns[#conns + 1] = c end end
+	track(dragHandle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true; moved = false; dragStart = input.Position; startPos = target.Position
+		end
+	end))
+	track(UIS.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			if math.abs(delta.X) + math.abs(delta.Y) > 5 then moved = true end
+			target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end))
+	track(UIS.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if dragging and onRelease then pcall(onRelease, target) end
+			dragging = false
+		end
+	end))
+	return function() return moved end
+end
+
+-- Tear down every UI connection + the main GUI + float/boot overlays
+local function destroyUI(ui)
+	if not ui then return end
+	if ui.Conns then for _, c in ipairs(ui.Conns) do pcall(function() c:Disconnect() end) end; ui.Conns = {} end
+	for _, key in ipairs({ "Loader", "FpsHud", "FloatBtn", "Gui" }) do
+		local obj = ui[key]
+		if obj then pcall(function() obj:Destroy() end) end
+	end
+end
+
+function Hub.BuildUI()
+	if Hub.UI then destroyUI(Hub.UI); Hub.UI = nil end
+	-- UIGen (not Hub.Gen) so rebuilding UI (language/reset) never kills the backend loops
+	Hub.UIGen = (Hub.UIGen or 0) + 1; Hub.Building = true; Hub.Sync = {}; Hub.WaitingKeybind = false
+	if not isValidToggleKey(Hub.ToggleKey) then Hub.ToggleKey = DEFAULT_TOGGLE_KEY end
+	-- Hub.SnowAnim is the live flag; mirrored into the persisted SnowEnabled key
+	Hub.SnowAnim = (Hub.SnowAnim ~= false) and (Hub.SnowEnabled ~= false); Hub.SnowEnabled = Hub.SnowAnim
+	local uiGen = Hub.UIGen
+	local booting = not Hub.Booted
+	Hub.Booted = true
+	local uiConns = {}
+	local function track(c) uiConns[#uiConns + 1] = c; return c end
+	local orderSeq = 0
+	local function nextOrder() orderSeq += 1; return orderSeq end
+	local function keyName() return (isValidToggleKey(Hub.ToggleKey) and Hub.ToggleKey or DEFAULT_TOGGLE_KEY).Name end
+	local function syncAll() for _, fn in ipairs(Hub.Sync) do pcall(fn) end end
+	local selectTab, refreshKeyLabels, startKeyCapture, setSnow, refreshPill -- forward declarations
+	local infTweens = {}
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "ProjectAces_ArmyPets_UI"; gui.ResetOnSpawn = false; gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	local okParent = pcall(function() gui.Parent = CoreGui end)
+	if not okParent then gui.Parent = lp:WaitForChild("PlayerGui") end
+
+	-- Keep any GuiObject fully on-screen (720p / 1080p / ultrawide safe)
+	local function clampOnScreen(obj)
+		if not (obj and obj.Parent and gui.Parent) then return end
+		local vp, ap, as, m = gui.AbsoluteSize, obj.AbsolutePosition, obj.AbsoluteSize, 6
+		if vp.X < 10 or vp.Y < 10 then return end
+		local function axis(p, s, v)
+			if s > v - 2 * m then return (v - s) / 2 - p end
+			if p < m then return m - p end
+			if p + s > v - m then return (v - m) - (p + s) end
+			return 0
+		end
+		local dx, dy = axis(ap.X, as.X, vp.X), axis(ap.Y, as.Y, vp.Y)
+		if math.abs(dx) > 0.5 or math.abs(dy) > 0.5 then obj.Position = obj.Position + UDim2.fromOffset(math.floor(dx + 0.5), math.floor(dy + 0.5)) end
+	end
+
+	-- ===== Floating FPS / Launcher pill ("PA [F2] · 144 FPS") =====
+	local floatBtn = Instance.new("TextButton")
+	floatBtn.Name = "FloatToggle"; floatBtn.Size = UDim2.fromOffset(210, 38); floatBtn.Position = UDim2.new(0, 16, 0.5, -19)
+	floatBtn.BackgroundColor3 = THEME.Surface; floatBtn.BackgroundTransparency = 0.06; floatBtn.AutoButtonColor = false
+	floatBtn.Font = Enum.Font.GothamBold; floatBtn.TextSize = 13; floatBtn.TextColor3 = THEME.TextMain; floatBtn.TextXAlignment = Enum.TextXAlignment.Left
+	floatBtn.Text = "PA [" .. keyName() .. "]"; floatBtn.Visible = false; floatBtn.ZIndex = 30; floatBtn.Parent = gui
+	corner(floatBtn, 19); stroke(floatBtn, THEME.AccentBright, 1.4, 0.15)
+	local pillPad = Instance.new("UIPadding"); pillPad.PaddingLeft = UDim.new(0, 30); pillPad.Parent = floatBtn
+	local pillDot = Instance.new("Frame"); pillDot.Size = UDim2.fromOffset(10, 10); pillDot.Position = UDim2.new(0, -19, 0.5, -5)
+	pillDot.BackgroundColor3 = THEME.Online; pillDot.BorderSizePixel = 0; pillDot.Active = false; pillDot.ZIndex = 31; pillDot.Parent = floatBtn; corner(pillDot, 5)
+	local floatDragged = makeDraggable(floatBtn, floatBtn, uiConns, clampOnScreen)
+
+	-- ===== Window root =====
+	local BASE_W, BASE_H = 1160, 660
+	local PAD, SIDE_W, RIGHT_W, GAP = 14, 220, 255, 12
+	local root = Instance.new("Frame")
+	root.Name = "Main"; root.Size = UDim2.fromOffset(BASE_W, BASE_H); root.AnchorPoint = Vector2.new(0.5, 0.5); root.Position = UDim2.fromScale(0.5, 0.5)
+	root.BackgroundColor3 = WHITE; root.BorderSizePixel = 0; root.ClipsDescendants = true; root.ZIndex = 1; root.Visible = not booting; root.Parent = gui
+	corner(root, 24); grad(root, THEME.BgMid, THEME.BgDeep, 115)
+
+	-- Running border beam around the rounded perimeter (decorative, non-interactive).
+	-- Primary: UIStroke + rotating UIGradient. Fallback: stroke colour pulse.
+	local rootStroke = stroke(root, THEME.Accent, 1.6, 0)
+	local beamOk = pcall(function()
+		local g = Instance.new("UIGradient")
+		g.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, THEME.Border),
+			ColorSequenceKeypoint.new(0.36, THEME.Border),
+			ColorSequenceKeypoint.new(0.46, THEME.Accent),
+			ColorSequenceKeypoint.new(0.5, THEME.Cyan),
+			ColorSequenceKeypoint.new(0.54, THEME.AccentBright),
+			ColorSequenceKeypoint.new(0.64, THEME.Border),
+			ColorSequenceKeypoint.new(1, THEME.Border),
+		})
+		g.Parent = rootStroke
+		rootStroke.Color = WHITE
+		local tw = TweenService:Create(g, TweenInfo.new(3.6, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), { Rotation = 360 })
+		tw:Play(); infTweens[#infTweens + 1] = tw
+	end)
+	if not beamOk then
+		pcall(function()
+			rootStroke.Color = THEME.Accent
+			local tw = TweenService:Create(rootStroke, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Color = THEME.Cyan })
+			tw:Play(); infTweens[#infTweens + 1] = tw
+		end)
+	end
+
+	-- Backdrop layers (all Active = false): optional image -> overlay -> glow orbs -> snow -> panels
+	local bgImg = Instance.new("ImageLabel")
+	bgImg.Name = "BGImage"; bgImg.Size = UDim2.fromScale(1, 1); bgImg.BackgroundTransparency = 1; bgImg.BorderSizePixel = 0; bgImg.Active = false
+	bgImg.ScaleType = Enum.ScaleType.Crop; bgImg.ZIndex = 1; bgImg.Image = resolveBGImage() or ""
+	bgImg.ImageTransparency = Hub.BGTransparency; bgImg.Visible = Hub.BGEnabled; bgImg.Parent = root
+
+	local bgOverlay = Instance.new("Frame")
+	bgOverlay.Name = "BGOverlay"; bgOverlay.Size = UDim2.fromScale(1, 1); bgOverlay.ZIndex = 2; bgOverlay.Active = false; bgOverlay.BorderSizePixel = 0
+	bgOverlay.BackgroundColor3 = THEME.Overlay; bgOverlay.BackgroundTransparency = Hub.OverlayTransparency; bgOverlay.Parent = root
+
+	local glowLayer = Instance.new("Frame")
+	glowLayer.Name = "GlowLayer"; glowLayer.Size = UDim2.fromScale(1, 1); glowLayer.BackgroundTransparency = 1; glowLayer.Active = false
+	glowLayer.ZIndex = 3; glowLayer.Visible = Hub.BGEnabled; glowLayer.Parent = root
+	local function orb(col, size, sx, sy, tr)
+		local o = Instance.new("Frame"); o.AnchorPoint = Vector2.new(0.5, 0.5); o.Size = UDim2.fromOffset(size, size)
+		o.Position = UDim2.fromScale(sx, sy); o.BackgroundColor3 = col; o.BackgroundTransparency = tr; o.BorderSizePixel = 0; o.Active = false; o.Parent = glowLayer
+		corner(o, size)
+		local g = Instance.new("UIGradient"); g.Rotation = 90
+		g.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) })
+		g.Parent = o
+		return o
+	end
+	local orbA = orb(THEME.Accent, 560, 0.2, 0.15, 0.8)
+	local orbB = orb(THEME.Violet, 500, 0.85, 0.9, 0.82)
+	local orbC = orb(THEME.Cyan, 320, 0.6, 0.12, 0.9)
+	task.spawn(function()
+		local t0 = os.clock()
+		while Hub.Running and Hub.UIGen == uiGen and gui.Parent do
+			if Hub.BGEnabled and Hub.AuraAnim and root.Visible then
+				local p = (os.clock() - t0) * 0.25
+				orbA.Position = UDim2.fromScale(0.2 + math.sin(p) * 0.08, 0.15 + math.cos(p * 0.8) * 0.06)
+				orbB.Position = UDim2.fromScale(0.85 + math.cos(p * 0.7) * 0.07, 0.9 + math.sin(p * 0.9) * 0.05)
+				orbC.Position = UDim2.fromScale(0.6 + math.sin(p * 1.2) * 0.1, 0.12 + math.cos(p) * 0.05)
+			end
+			task.wait(0.06)
+		end
+	end)
+
+	-- Snowfall VFX (clipped inside window, decorative only, toggle = Hub.SnowAnim)
+	local snowLayer = Instance.new("Frame")
+	snowLayer.Name = "SnowLayer"; snowLayer.Size = UDim2.fromScale(1, 1); snowLayer.BackgroundTransparency = 1; snowLayer.BorderSizePixel = 0
+	snowLayer.Active = false; snowLayer.ClipsDescendants = true; snowLayer.ZIndex = 4; snowLayer.Visible = Hub.SnowAnim; snowLayer.Parent = root
+	local flakes = {}
+	for i = 1, 34 do
+		local s = math.random(2, 5)
+		local f = Instance.new("Frame"); f.Size = UDim2.fromOffset(s, s); f.BackgroundColor3 = Color3.fromRGB(224, 242, 254)
+		f.BackgroundTransparency = 0.2 + math.random() * 0.5; f.BorderSizePixel = 0; f.Active = false; f.Parent = snowLayer; corner(f, 99)
+		flakes[i] = { f = f, x = math.random(), y = math.random(), v = 0.03 + math.random() * 0.07, ph = math.random() * 6.28, amp = 0.004 + math.random() * 0.01 }
+	end
+	track(RunService.Heartbeat:Connect(function(dt)
+		if not (Hub.SnowAnim and root.Visible) then return end
+		local t = os.clock()
+		for _, fl in ipairs(flakes) do
+			fl.y += fl.v * dt
+			if fl.y > 1.02 then fl.y = -0.02; fl.x = math.random() end
+			fl.f.Position = UDim2.fromScale(fl.x + math.sin(t * 0.8 + fl.ph) * fl.amp * 4, fl.y)
+		end
+	end))
+	setSnow = function(v)
+		Hub.SnowAnim = v and true or false; Hub.SnowEnabled = Hub.SnowAnim
+		snowLayer.Visible = Hub.SnowAnim; syncAll()
+	end
+
+	-- Viewport-aware scale: user % is honored, but capped so the window always fits the screen
+	local scaleObj = Instance.new("UIScale"); scaleObj.Scale = Hub.UIScalePct / 100; scaleObj.Parent = root
+	local function targetScale()
+		local vp = gui.AbsoluteSize
+		if vp.X < 10 or vp.Y < 10 then
+			local cam = workspace.CurrentCamera
+			vp = (cam and cam.ViewportSize) or Vector2.new(1920, 1080)
+		end
+		local fit = math.min((vp.X - 24) / BASE_W, (vp.Y - 24) / BASE_H)
+		return math.clamp(math.min(Hub.UIScalePct / 100, fit), 0.35, 1.3)
+	end
+	local function applyScale()
+		scaleObj.Scale = targetScale()
+		task.defer(clampOnScreen, root)
+	end
+	applyScale()
+	track(gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		applyScale(); task.defer(clampOnScreen, floatBtn)
+	end))
+
+	-- ================= LEFT SIDEBAR =================
+	local sidebar = glass(root, "Sidebar", 20)
+	sidebar.Size = UDim2.new(0, SIDE_W, 1, -PAD * 2); sidebar.Position = UDim2.fromOffset(PAD, PAD); sidebar.ZIndex = 5
+
+	local brand = Instance.new("Frame"); brand.Name = "Brand"; brand.Size = UDim2.new(1, -24, 0, 60); brand.Position = UDim2.fromOffset(12, 12)
+	brand.BackgroundTransparency = 1; brand.Active = true; brand.Parent = sidebar
+	makeDraggable(brand, root, uiConns, clampOnScreen)
+	local badgeGlow = Instance.new("Frame"); badgeGlow.Size = UDim2.fromOffset(56, 56); badgeGlow.Position = UDim2.fromOffset(-4, 2)
+	badgeGlow.BackgroundColor3 = THEME.Accent; badgeGlow.BackgroundTransparency = 0.7; badgeGlow.BorderSizePixel = 0; badgeGlow.Active = false
+	badgeGlow.ZIndex = 1; badgeGlow.Parent = brand; corner(badgeGlow, 18)
+	local badge = Instance.new("Frame"); badge.Size = UDim2.fromOffset(48, 48); badge.Position = UDim2.fromOffset(0, 6)
+	badge.BackgroundColor3 = WHITE; badge.BorderSizePixel = 0; badge.ZIndex = 2; badge.Parent = brand
+	corner(badge, 14); grad(badge, THEME.Accent, THEME.Cyan, 45); stroke(badge, THEME.Cyan, 1.2, 0.2)
+	mkLabel(badge, "PA", 17, Enum.Font.GothamBlack, THEME.Knob, nil, UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
+	local glowTween = TweenService:Create(badgeGlow, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ BackgroundTransparency = 0.9, Size = UDim2.fromOffset(62, 62), Position = UDim2.fromOffset(-7, -1) })
+	glowTween:Play(); infTweens[#infTweens + 1] = glowTween
+	mkLabel(brand, T("title"), 16, Enum.Font.GothamBlack, THEME.TextMain, UDim2.fromOffset(60, 10), UDim2.new(1, -60, 0, 20))
+	mkLabel(brand, T("subtitle"), 10, Enum.Font.GothamBold, THEME.TextAccent, UDim2.fromOffset(60, 32), UDim2.new(1, -60, 0, 14))
+
+	local divider = Instance.new("Frame"); divider.Size = UDim2.new(1, -24, 0, 1); divider.Position = UDim2.fromOffset(12, 84)
+	divider.BackgroundColor3 = THEME.Border; divider.BackgroundTransparency = 0.45; divider.BorderSizePixel = 0; divider.Parent = sidebar
+	mkLabel(sidebar, T("menu_lbl"), 10, Enum.Font.GothamBold, THEME.TextSub, UDim2.fromOffset(16, 92), UDim2.new(1, -32, 0, 16))
+
+	local tabList = Instance.new("ScrollingFrame"); tabList.Name = "Tabs"; tabList.Size = UDim2.new(1, -24, 1, -354); tabList.Position = UDim2.fromOffset(12, 110)
+	tabList.BackgroundTransparency = 1; tabList.BorderSizePixel = 0; tabList.ScrollBarThickness = 2; tabList.ScrollBarImageColor3 = THEME.AccentBright
+	tabList.ScrollingDirection = Enum.ScrollingDirection.Y; tabList.CanvasSize = UDim2.new(); tabList.Parent = sidebar
+	local tabPad = Instance.new("UIPadding"); tabPad.PaddingTop = UDim.new(0, 3); tabPad.PaddingBottom = UDim.new(0, 3); tabPad.PaddingLeft = UDim.new(0, 3); tabPad.PaddingRight = UDim.new(0, 3); tabPad.Parent = tabList
+	local tabLayout = Instance.new("UIListLayout"); tabLayout.Padding = UDim.new(0, 4); tabLayout.SortOrder = Enum.SortOrder.LayoutOrder; tabLayout.Parent = tabList
+	track(tabLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		tabList.CanvasSize = UDim2.new(0, 0, 0, tabLayout.AbsoluteContentSize.Y + 8)
+	end))
+
+	-- Lower compact list: expand/collapse + quick status rows + preset
+	local lower = Instance.new("Frame"); lower.Name = "Lower"; lower.AnchorPoint = Vector2.new(0, 1); lower.Position = UDim2.new(0, 12, 1, -12)
+	lower.Size = UDim2.new(1, -24, 0, 228); lower.BackgroundTransparency = 1; lower.Parent = sidebar
+	local lowerLayout = Instance.new("UIListLayout"); lowerLayout.Padding = UDim.new(0, 6); lowerLayout.SortOrder = Enum.SortOrder.LayoutOrder; lowerLayout.Parent = lower
+	local btnExpand = Instance.new("TextButton"); btnExpand.Size = UDim2.new(1, 0, 0, 32); btnExpand.BackgroundColor3 = THEME.SurfaceSoft; btnExpand.BackgroundTransparency = 0.2
+	btnExpand.TextColor3 = THEME.TextMain; btnExpand.Font = Enum.Font.GothamBold; btnExpand.TextSize = 12; btnExpand.Text = "⇕  " .. T("expand_all")
+	btnExpand.BorderSizePixel = 0; btnExpand.LayoutOrder = 1; btnExpand.Parent = lower; corner(btnExpand, 10); stroke(btnExpand, THEME.Border, 1, 0.4)
+	local quickLbl = mkLabel(lower, T("quick_lbl"), 10, Enum.Font.GothamBold, THEME.TextSub, nil, UDim2.new(1, 0, 0, 16)); quickLbl.LayoutOrder = 2
+	local rowsFrame = Instance.new("Frame"); rowsFrame.Size = UDim2.new(1, 0, 0, 5 * 24 + 4 * 3); rowsFrame.BackgroundTransparency = 1; rowsFrame.LayoutOrder = 3; rowsFrame.Parent = lower
+	local rowsLayout = Instance.new("UIListLayout"); rowsLayout.Padding = UDim.new(0, 3); rowsLayout.SortOrder = Enum.SortOrder.LayoutOrder; rowsLayout.Parent = rowsFrame
+	local quickSpecs = {
+		{ k = "qs_farm", get = function() return Hub.Flags.AutoFarm end, set = function(v) Hub.Flags.AutoFarm = v end },
+		{ k = "qs_punch", get = function() return Hub.Flags.AutoPunch end, set = function(v) Hub.Flags.AutoPunch = v end },
+		{ k = "qs_petgod", get = function() return Hub.Flags.PetGod end, set = function(v) Hub.Flags.PetGod = v; if v then Hub.RefillPets() end end },
+		{ k = "qs_afk", get = function() return Hub.Flags.AntiAFK end, set = function(v) Hub.Flags.AntiAFK = v end },
+		{ k = "qs_fps", get = function() return Hub.Flags.FPSBoost end, set = function(v) Hub.Flags.FPSBoost = v; if v then Hub.ApplyFPSBoost() end end },
+	}
+	for _, q in ipairs(quickSpecs) do
+		local r = Instance.new("TextButton"); r.Size = UDim2.new(1, 0, 0, 24); r.BackgroundColor3 = THEME.SurfaceSoft; r.BackgroundTransparency = 0.45
+		r.Text = ""; r.AutoButtonColor = false; r.BorderSizePixel = 0; r.LayoutOrder = nextOrder(); r.Parent = rowsFrame; corner(r, 8)
+		mkLabel(r, T(q.k), 11, Enum.Font.GothamMedium, THEME.TextMain, UDim2.fromOffset(10, 0), UDim2.new(1, -70, 1, 0))
+		local st = mkLabel(r, "", 10, Enum.Font.GothamBold, THEME.TextSub, UDim2.new(1, -62, 0, 0), UDim2.new(0, 54, 1, 0), Enum.TextXAlignment.Right)
+		local function paint()
+			local on = q.get() == true
+			st.Text = on and "● ON" or "○ OFF"; st.TextColor3 = on and THEME.Online or THEME.TextSub
+		end
+		paint(); Hub.Sync[#Hub.Sync + 1] = paint
+		r.MouseButton1Click:Connect(function() pcall(q.set, not q.get()); syncAll(); autoSaveTick() end)
+	end
+	local btnPreset = Instance.new("TextButton"); btnPreset.Size = UDim2.new(1, 0, 0, 30); btnPreset.BackgroundColor3 = THEME.Accent
+	btnPreset.TextColor3 = THEME.Knob; btnPreset.Font = Enum.Font.GothamBold; btnPreset.TextSize = 12; btnPreset.Text = T("preset_farm")
+	btnPreset.BorderSizePixel = 0; btnPreset.LayoutOrder = 4; btnPreset.Parent = lower; corner(btnPreset, 10); stroke(btnPreset, THEME.Cyan, 1, 0.35)
+
+	-- ================= CENTER WORKSPACE =================
+	local center = Instance.new("Frame"); center.Name = "Center"; center.BackgroundTransparency = 1; center.ZIndex = 5
+	center.Position = UDim2.fromOffset(PAD + SIDE_W + GAP, PAD); center.Size = UDim2.new(1, -(PAD * 2 + SIDE_W + RIGHT_W + GAP * 2), 1, -PAD * 2)
+	center.Parent = root
+
+	local topBar = glass(center, "TopBar", 16); topBar.Size = UDim2.new(1, 0, 0, 50); topBar.Active = true
+	makeDraggable(topBar, root, uiConns, clampOnScreen)
+	local searchBox = Instance.new("TextBox"); searchBox.Size = UDim2.new(1, -220, 0, 34); searchBox.Position = UDim2.new(0, 8, 0.5, -17)
+	searchBox.BackgroundColor3 = THEME.BgDeep; searchBox.BackgroundTransparency = 0.35; searchBox.TextColor3 = THEME.TextMain; searchBox.PlaceholderColor3 = THEME.TextSub
+	searchBox.PlaceholderText = "🔍  " .. T("search"); searchBox.Text = ""; searchBox.Font = Enum.Font.GothamMedium; searchBox.TextSize = 12
+	searchBox.TextXAlignment = Enum.TextXAlignment.Left; searchBox.ClearTextOnFocus = false; searchBox.BorderSizePixel = 0; searchBox.Parent = topBar
+	corner(searchBox, 17); stroke(searchBox, THEME.Border, 1, 0.3)
+	local sPad = Instance.new("UIPadding"); sPad.PaddingLeft = UDim.new(0, 14); sPad.PaddingRight = UDim.new(0, 10); sPad.Parent = searchBox
+
+	local onlinePill = Instance.new("Frame"); onlinePill.Size = UDim2.fromOffset(112, 34); onlinePill.Position = UDim2.new(1, -202, 0.5, -17)
+	onlinePill.BackgroundColor3 = THEME.BgDeep; onlinePill.BackgroundTransparency = 0.35; onlinePill.BorderSizePixel = 0; onlinePill.Parent = topBar
+	corner(onlinePill, 17); stroke(onlinePill, THEME.Online, 1, 0.55)
+	local onlineLbl = mkLabel(onlinePill, "👥 -- ONLINE", 11, Enum.Font.GothamBold, THEME.Online, nil, UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
+
+	local function winBtn(txt, xOff, bg)
+		local b = Instance.new("TextButton"); b.Size = UDim2.fromOffset(34, 34); b.Position = UDim2.new(1, xOff, 0.5, -17)
+		b.BackgroundColor3 = bg; b.TextColor3 = THEME.Knob; b.Font = Enum.Font.GothamBold; b.TextSize = 14; b.Text = txt
+		b.BorderSizePixel = 0; b.Parent = topBar; corner(b, 17); stroke(b, THEME.Border, 1, 0.4); return b
+	end
+	local btnMin = winBtn("—", -84, THEME.SurfaceSoft)
+	local btnClose = winBtn("✕", -42, THEME.Danger)
+
+	local header = Instance.new("Frame"); header.Name = "SectionHeader"; header.BackgroundTransparency = 1
+	header.Position = UDim2.fromOffset(0, 62); header.Size = UDim2.new(1, 0, 0, 46); header.Parent = center
+	local pageTitle = mkLabel(header, "", 21, Enum.Font.GothamBlack, THEME.TextMain, UDim2.fromOffset(4, 0), UDim2.new(1, -150, 0, 26))
+	local pageSub = mkLabel(header, "", 12, Enum.Font.Gotham, THEME.TextSub, UDim2.fromOffset(4, 27), UDim2.new(1, -150, 0, 18))
+	local hdrKey = Instance.new("TextButton"); hdrKey.Size = UDim2.fromOffset(96, 30); hdrKey.Position = UDim2.new(1, -96, 0.5, -15)
+	hdrKey.BackgroundColor3 = THEME.SurfaceSoft; hdrKey.BackgroundTransparency = 0.2; hdrKey.Text = ""; hdrKey.AutoButtonColor = false
+	hdrKey.BorderSizePixel = 0; hdrKey.Parent = header; corner(hdrKey, 15); stroke(hdrKey, THEME.Accent, 1, 0.35)
+	local hdrKeyLbl = mkLabel(hdrKey, "⌨  " .. keyName(), 12, Enum.Font.GothamBold, THEME.TextAccent, nil, UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
+	local hdrLine = Instance.new("Frame"); hdrLine.Size = UDim2.fromOffset(64, 2); hdrLine.Position = UDim2.fromOffset(4, 110)
+	hdrLine.BackgroundColor3 = WHITE; hdrLine.BorderSizePixel = 0; hdrLine.Parent = center; corner(hdrLine, 1); grad(hdrLine, THEME.Accent, THEME.Cyan, 0)
+
+	local scroll = Instance.new("ScrollingFrame"); scroll.Name = "Workspace"; scroll.Position = UDim2.fromOffset(0, 118); scroll.Size = UDim2.new(1, 0, 1, -118)
+	scroll.BackgroundTransparency = 1; scroll.BorderSizePixel = 0; scroll.ScrollBarThickness = 4; scroll.ScrollBarImageColor3 = THEME.AccentBright
+	scroll.ScrollingDirection = Enum.ScrollingDirection.Y; scroll.CanvasSize = UDim2.new(); scroll.Parent = center
+	local scPad = Instance.new("UIPadding"); scPad.PaddingRight = UDim.new(0, 8); scPad.PaddingBottom = UDim.new(0, 12); scPad.PaddingTop = UDim.new(0, 2); scPad.Parent = scroll
+	local scLayout = Instance.new("UIListLayout"); scLayout.Padding = UDim.new(0, 12); scLayout.SortOrder = Enum.SortOrder.LayoutOrder; scLayout.Parent = scroll
+	track(scLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		scroll.CanvasSize = UDim2.new(0, 0, 0, scLayout.AbsoluteContentSize.Y + 20)
+	end))
+
+	-- ================= RIGHT INSPECTOR =================
+	local right = Instance.new("Frame"); right.Name = "Inspector"; right.BackgroundTransparency = 1; right.ZIndex = 5
+	right.Size = UDim2.new(0, RIGHT_W, 1, -PAD * 2); right.Position = UDim2.new(1, -(PAD + RIGHT_W), 0, PAD); right.Parent = root
+
+	-- Showcase / profile card
+	local prof = glass(right, "Profile", 18); prof.Size = UDim2.new(1, 0, 0, 140)
+	local showBanner = Instance.new("Frame"); showBanner.Size = UDim2.new(1, -16, 0, 50); showBanner.Position = UDim2.fromOffset(8, 8)
+	showBanner.BackgroundColor3 = WHITE; showBanner.BackgroundTransparency = 0.3; showBanner.BorderSizePixel = 0; showBanner.Active = false; showBanner.Parent = prof
+	corner(showBanner, 12); grad(showBanner, THEME.Accent, THEME.Violet, 15)
+	local avatar = Instance.new("ImageLabel"); avatar.Size = UDim2.fromOffset(60, 60); avatar.Position = UDim2.fromOffset(16, 30)
+	avatar.BackgroundColor3 = THEME.SurfaceSoft; avatar.BorderSizePixel = 0; avatar.ZIndex = 2; avatar.Parent = prof; corner(avatar, 30); stroke(avatar, THEME.Cyan, 2, 0)
+	task.spawn(function()
+		local ok, img = pcall(function() return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100) end)
+		if ok and img and avatar.Parent then avatar.Image = img end
+	end)
+	mkLabel(prof, lp.DisplayName, 15, Enum.Font.GothamBold, THEME.TextMain, UDim2.fromOffset(86, 62), UDim2.new(1, -96, 0, 20))
+	mkLabel(prof, "@" .. lp.Name, 11, Enum.Font.Gotham, THEME.TextSub, UDim2.fromOffset(86, 82), UDim2.new(1, -96, 0, 16))
+	local statusBadge = Instance.new("Frame"); statusBadge.Size = UDim2.fromOffset(130, 24); statusBadge.Position = UDim2.fromOffset(16, 106)
+	statusBadge.BackgroundColor3 = THEME.Online; statusBadge.BackgroundTransparency = 0.82; statusBadge.BorderSizePixel = 0; statusBadge.Parent = prof
+	corner(statusBadge, 12); stroke(statusBadge, THEME.Online, 1, 0.4)
+	mkLabel(statusBadge, "● " .. T("banner_badge"), 11, Enum.Font.GothamBold, THEME.Online, nil, UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
+
+	-- Quick Info card
+	local info = glass(right, "QuickInfo", 18); info.Size = UDim2.new(1, 0, 0, 132); info.Position = UDim2.fromOffset(0, 150)
+	mkLabel(info, "ℹ  " .. T("quick_info"), 13, Enum.Font.GothamBold, THEME.TextMain, UDim2.fromOffset(14, 10), UDim2.new(1, -28, 0, 20))
+	local infoLbl = mkLabel(info, "", 12, Enum.Font.GothamMedium, THEME.TextMain, UDim2.fromOffset(14, 36), UDim2.new(1, -28, 0, 56))
+	infoLbl.TextYAlignment = Enum.TextYAlignment.Top; infoLbl.TextTruncate = Enum.TextTruncate.None; infoLbl.LineHeight = 1.15
+	infoLbl.Text = string.format("%s\t\t%s\n%s\t\t%s\n%s\t\t%d%%", T("game_lbl"), GAME_NAME, T("lang_lbl"), (Hub.Lang == "th" and "ไทย" or "EN"), T("scale_lbl"), Hub.UIScalePct)
+	local keyRow = Instance.new("Frame"); keyRow.Size = UDim2.new(1, -28, 0, 24); keyRow.Position = UDim2.fromOffset(14, 98); keyRow.BackgroundTransparency = 1; keyRow.Parent = info
+	mkLabel(keyRow, T("hotkey_lbl"), 12, Enum.Font.GothamMedium, THEME.TextSub, nil, UDim2.new(0.5, 0, 1, 0))
+	local keyChip = Instance.new("TextButton"); keyChip.Size = UDim2.new(0, 72, 1, 0); keyChip.Position = UDim2.new(1, -72, 0, 0)
+	keyChip.BackgroundColor3 = THEME.Accent; keyChip.Text = ""; keyChip.AutoButtonColor = true; keyChip.BorderSizePixel = 0; keyChip.Parent = keyRow
+	corner(keyChip, 8); stroke(keyChip, THEME.Cyan, 1, 0.4)
+	local keyChipLbl = mkLabel(keyChip, keyName(), 12, Enum.Font.GothamBold, THEME.Knob, nil, UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
+
+	-- Live Stats card (FPS + Ping + glowing bar chart wired to Hub.UI.Bars + uptime)
+	local statCard = glass(right, "LiveStats", 18); statCard.Size = UDim2.new(1, 0, 0, 226); statCard.Position = UDim2.fromOffset(0, 292)
+	mkLabel(statCard, "📈  " .. T("live_stats"), 13, Enum.Font.GothamBold, THEME.TextMain, UDim2.fromOffset(14, 10), UDim2.new(1, -28, 0, 20))
+	mkLabel(statCard, T("fps_lbl"), 10, Enum.Font.GothamBold, THEME.TextSub, UDim2.fromOffset(14, 36), UDim2.new(0.5, -14, 0, 14))
+	mkLabel(statCard, T("ping_lbl"), 10, Enum.Font.GothamBold, THEME.TextSub, UDim2.new(0.5, 0, 0, 36), UDim2.new(0.5, -14, 0, 14), Enum.TextXAlignment.Right)
+	local fpsVal = mkLabel(statCard, "--", 28, Enum.Font.GothamBlack, THEME.TextAccent, UDim2.fromOffset(14, 50), UDim2.new(0.5, -14, 0, 32))
+	local pingVal = mkLabel(statCard, "--", 28, Enum.Font.GothamBlack, THEME.TextMain, UDim2.new(0.5, 0, 0, 50), UDim2.new(0.5, -14, 0, 32), Enum.TextXAlignment.Right)
+	local chart = Instance.new("Frame"); chart.Size = UDim2.new(1, -28, 0, 90); chart.Position = UDim2.fromOffset(14, 92)
+	chart.BackgroundColor3 = WHITE; chart.BackgroundTransparency = 0.3; chart.BorderSizePixel = 0; chart.ClipsDescendants = true; chart.Parent = statCard
+	corner(chart, 12); grad(chart, THEME.SurfaceSoft, THEME.BgDeep, 90); stroke(chart, THEME.Border, 1, 0.55)
+	for gi = 1, 3 do
+		local gl = Instance.new("Frame"); gl.Size = UDim2.new(1, -16, 0, 1); gl.Position = UDim2.new(0, 8, gi / 4, 0)
+		gl.BackgroundColor3 = THEME.Border; gl.BackgroundTransparency = 0.75; gl.BorderSizePixel = 0; gl.Active = false; gl.Parent = chart
+	end
+	local barsFrame = Instance.new("Frame"); barsFrame.Size = UDim2.new(1, -16, 1, -14); barsFrame.Position = UDim2.fromOffset(8, 8)
+	barsFrame.BackgroundTransparency = 1; barsFrame.Parent = chart
+	local bars = {}
+	for i = 1, 20 do
+		local bar = Instance.new("Frame"); bar.Size = UDim2.new(0, 8, 0.25, 0); bar.Position = UDim2.new((i - 1) / 20, 0, 1, 0); bar.AnchorPoint = Vector2.new(0, 1)
+		bar.BackgroundColor3 = WHITE; bar.BorderSizePixel = 0; bar.Parent = barsFrame; corner(bar, 3); grad(bar, THEME.Cyan, THEME.Accent, 90)
+		bars[i] = bar
+	end
+	local baseGlow = Instance.new("Frame"); baseGlow.Size = UDim2.new(1, 0, 0, 2); baseGlow.Position = UDim2.new(0, 0, 1, 0)
+	baseGlow.BackgroundColor3 = THEME.Cyan; baseGlow.BackgroundTransparency = 0.3; baseGlow.BorderSizePixel = 0; baseGlow.Parent = barsFrame
+	local upLbl = mkLabel(statCard, "⏱ --", 12, Enum.Font.GothamMedium, THEME.TextSub, UDim2.new(0, 14, 1, -34), UDim2.new(1, -28, 0, 22))
+
+	-- Footer pill (ARMY PETS HUB V2 + VFX status toggle)
+	local footer = Instance.new("TextButton"); footer.Name = "Footer"; footer.Text = ""; footer.AutoButtonColor = false
+	footer.Size = UDim2.new(1, 0, 0, 36); footer.Position = UDim2.new(0, 0, 1, -36); footer.BackgroundColor3 = WHITE; footer.BackgroundTransparency = 0.2
+	footer.BorderSizePixel = 0; footer.Parent = right; corner(footer, 18); grad(footer, THEME.GlassTop, THEME.GlassBottom, 0); stroke(footer, THEME.Border, 1, 0.35)
+	mkLabel(footer, "◆  " .. T("subtitle"), 11, Enum.Font.GothamBold, THEME.TextAccent, UDim2.fromOffset(14, 0), UDim2.new(1, -112, 1, 0))
+	local vfxChip = Instance.new("Frame"); vfxChip.Size = UDim2.fromOffset(86, 24); vfxChip.Position = UDim2.new(1, -94, 0.5, -12); vfxChip.BorderSizePixel = 0; vfxChip.Parent = footer
+	corner(vfxChip, 12)
+	local vfxLbl = mkLabel(vfxChip, "", 10, Enum.Font.GothamBold, THEME.Knob, nil, UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
+	local function paintFooter()
+		local on = Hub.SnowAnim
+		vfxChip.BackgroundColor3 = on and THEME.Accent or THEME.OffBg; vfxLbl.Text = "❄ VFX " .. (on and "ON" or "OFF")
+	end
+	paintFooter(); Hub.Sync[#Hub.Sync + 1] = paintFooter
+	footer.MouseButton1Click:Connect(function() setSnow(not Hub.SnowAnim); autoSaveTick() end)
+
+	-- ===== Toast =====
+	local toast = Instance.new("TextLabel"); toast.Size = UDim2.fromOffset(340, 36); toast.Position = UDim2.new(0.5, -170, 1, -90)
+	toast.BackgroundColor3 = THEME.Accent; toast.TextColor3 = THEME.Knob; toast.Font = Enum.Font.GothamBold; toast.TextSize = 12
+	toast.TextTruncate = Enum.TextTruncate.AtEnd; toast.Visible = false; toast.ZIndex = 35; toast.Parent = gui; corner(toast, 12); stroke(toast, THEME.Cyan, 1, 0.3)
+	local toastSeq = 0
+	local function notify(msg, dur)
+		toastSeq += 1; local my = toastSeq; toast.Text = tostring(msg); toast.Visible = true
+		task.delay(dur or 2.2, function() if toastSeq == my then toast.Visible = false end end)
+	end
+
+	-- ===== Row / card / accordion builders =====
+	local pages, tabBtns, accordions, openState = {}, {}, {}, {}
+	local activeTab, expandAll = Hub.UITab or "farm", false
+
+	local function makeAccordion(page, titleKey, badgeText, iconText, startOpen)
+		local wrap = Instance.new("Frame"); wrap.Name = "Accordion"; wrap.Size = UDim2.new(1, 0, 0, 0); wrap.AutomaticSize = Enum.AutomaticSize.Y
+		wrap.BackgroundColor3 = WHITE; wrap.BackgroundTransparency = 0.2; wrap.BorderSizePixel = 0; wrap.LayoutOrder = nextOrder(); wrap.Parent = page
+		corner(wrap, 16); grad(wrap, THEME.GlassTop, THEME.GlassBottom, 90); stroke(wrap, THEME.Border, 1, 0.35)
+		local wLayout = Instance.new("UIListLayout"); wLayout.SortOrder = Enum.SortOrder.LayoutOrder; wLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center; wLayout.Parent = wrap
+		local hdr = Instance.new("TextButton"); hdr.Name = "Header"; hdr.Size = UDim2.new(1, 0, 0, 58); hdr.BackgroundTransparency = 1; hdr.Text = ""
+		hdr.AutoButtonColor = false; hdr.LayoutOrder = 1; hdr.Parent = wrap
+		local ic = Instance.new("Frame"); ic.Size = UDim2.fromOffset(36, 36); ic.Position = UDim2.new(0, 14, 0.5, -18); ic.BackgroundColor3 = WHITE; ic.BorderSizePixel = 0; ic.Parent = hdr
+		corner(ic, 11); grad(ic, THEME.Accent, THEME.Cyan, 45)
+		mkLabel(ic, iconText, 15, Enum.Font.GothamBold, THEME.Knob, nil, UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
+		mkLabel(hdr, T(titleKey), 14, Enum.Font.GothamBold, THEME.TextMain, UDim2.fromOffset(62, 0), UDim2.new(1, -150, 1, 0))
+		local cnt = mkLabel(hdr, "", 12, Enum.Font.GothamMedium, THEME.TextSub, UDim2.new(1, -84, 0, 0), UDim2.new(0, 70, 1, 0), Enum.TextXAlignment.Right)
+		local bodyBox = Instance.new("Frame"); bodyBox.Name = "Body"; bodyBox.Size = UDim2.new(1, -24, 0, 0); bodyBox.AutomaticSize = Enum.AutomaticSize.Y
+		bodyBox.BackgroundTransparency = 1; bodyBox.Visible = startOpen == true; bodyBox.LayoutOrder = 2; bodyBox.Parent = wrap
+		local bPad = Instance.new("UIPadding"); bPad.PaddingBottom = UDim.new(0, 12); bPad.Parent = bodyBox
+		local bLayout = Instance.new("UIListLayout"); bLayout.Padding = UDim.new(0, 8); bLayout.SortOrder = Enum.SortOrder.LayoutOrder; bLayout.Parent = bodyBox
+		openState[bodyBox] = startOpen == true
+		local function paintHdr() cnt.Text = badgeText .. (bodyBox.Visible and "  ⌄" or "  ›") end
+		paintHdr()
+		track(bodyBox:GetPropertyChangedSignal("Visible"):Connect(paintHdr))
+		hdr.MouseButton1Click:Connect(function() bodyBox.Visible = not bodyBox.Visible; openState[bodyBox] = bodyBox.Visible end)
+		accordions[#accordions + 1] = bodyBox
+		return bodyBox
+	end
+	local function addToggle(box, key, getVal, setVal, descKey)
+		local row = Instance.new("Frame"); row.Size = UDim2.new(1, 0, 0, descKey and 52 or 42); row.BackgroundColor3 = THEME.SurfaceSoft; row.BackgroundTransparency = 0.25
+		row.BorderSizePixel = 0; row.LayoutOrder = nextOrder(); row.Parent = box; corner(row, 11); stroke(row, THEME.Border, 1, 0.6)
+		mkLabel(row, T(key), 13, Enum.Font.GothamMedium, THEME.TextMain, UDim2.fromOffset(12, descKey and 6 or 11), UDim2.new(1, -86, 0, 20))
+		if descKey then mkLabel(row, T(descKey), 10, Enum.Font.Gotham, THEME.TextSub, UDim2.fromOffset(12, 29), UDim2.new(1, -86, 0, 16)) end
+		local sw = Instance.new("TextButton"); sw.Size = UDim2.fromOffset(50, 26); sw.Position = UDim2.new(1, -62, 0.5, -13); sw.Text = ""
+		sw.AutoButtonColor = false; sw.BorderSizePixel = 0; sw.Parent = row; corner(sw, 13)
+		local swStroke = stroke(sw, THEME.Cyan, 1, 1)
+		local knob = Instance.new("Frame"); knob.Size = UDim2.fromOffset(20, 20); knob.Position = UDim2.new(0, 3, 0.5, -10); knob.BackgroundColor3 = THEME.Knob
+		knob.BorderSizePixel = 0; knob.Parent = sw; corner(knob, 10)
+		local function paint(v)
+			sw.BackgroundColor3 = v and THEME.OnBg or THEME.OffBg; swStroke.Transparency = v and 0.2 or 1
+			knob.Position = v and UDim2.new(1, -23, 0.5, -10) or UDim2.new(0, 3, 0.5, -10)
+		end
+		paint(getVal()); Hub.Sync[#Hub.Sync + 1] = function() paint(getVal()) end
+		sw.MouseButton1Click:Connect(function() local nv = not getVal(); setVal(nv); paint(nv); autoSaveTick(); syncAll() end)
+	end
+	local function addSlider(box, key, minV, maxV, step, getVal, setVal)
+		local row = Instance.new("Frame"); row.Size = UDim2.new(1, 0, 0, 54); row.BackgroundColor3 = THEME.SurfaceSoft; row.BackgroundTransparency = 0.25
+		row.BorderSizePixel = 0; row.LayoutOrder = nextOrder(); row.Parent = box; corner(row, 11); stroke(row, THEME.Border, 1, 0.6)
+		local lbl = mkLabel(row, "", 12, Enum.Font.GothamMedium, THEME.TextMain, UDim2.fromOffset(12, 6), UDim2.new(1, -24, 0, 20))
+		local trackBar = Instance.new("Frame"); trackBar.Size = UDim2.new(1, -24, 0, 8); trackBar.Position = UDim2.fromOffset(12, 34); trackBar.BackgroundColor3 = THEME.BgDeep
+		trackBar.BorderSizePixel = 0; trackBar.Parent = row; corner(trackBar, 4)
+		local fill = Instance.new("Frame"); fill.Size = UDim2.new(0, 0, 1, 0); fill.BackgroundColor3 = WHITE; fill.BorderSizePixel = 0; fill.Parent = trackBar
+		corner(fill, 4); grad(fill, THEME.Accent, THEME.Cyan, 0)
+		local function paint(v) fill.Size = UDim2.new(math.clamp((v - minV) / math.max(1e-6, maxV - minV), 0, 1), 0, 1, 0); lbl.Text = string.format("%s: %s", T(key), tostring(v)) end
+		paint(getVal()); Hub.Sync[#Hub.Sync + 1] = function() paint(getVal()) end
+		local sliding = false
+		local function upd(x)
+			local pct = math.clamp((x - trackBar.AbsolutePosition.X) / math.max(1, trackBar.AbsoluteSize.X), 0, 1)
+			local snapped = math.clamp(math.floor((math.floor((minV + pct * (maxV - minV)) / step + 0.5) * step) * 1000 + 0.5) / 1000, minV, maxV)
+			setVal(snapped); paint(snapped)
+		end
+		trackBar.InputBegan:Connect(function(inp) if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then sliding = true; upd(inp.Position.X) end end)
+		track(UIS.InputChanged:Connect(function(inp) if sliding and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then upd(inp.Position.X) end end))
+		track(UIS.InputEnded:Connect(function(inp) if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then if sliding then sliding = false; autoSaveTick() end end end))
+	end
+	local function addButton(box, key, cb)
+		local b = Instance.new("TextButton"); b.Size = UDim2.new(1, 0, 0, 38); b.BackgroundColor3 = THEME.Accent; b.TextColor3 = THEME.Knob
+		b.Font = Enum.Font.GothamBold; b.TextSize = 13; b.Text = T(key); b.TextTruncate = Enum.TextTruncate.AtEnd
+		b.BorderSizePixel = 0; b.LayoutOrder = nextOrder(); b.Parent = box; corner(b, 10); stroke(b, THEME.AccentBright, 1, 0.45)
+		b.MouseButton1Click:Connect(function() pcall(cb, b) end); return b
+	end
+	local function addDropdown(box, key, options, getVal, setVal, colorMap)
+		local row = Instance.new("Frame"); row.Size = UDim2.new(1, 0, 0, 0); row.AutomaticSize = Enum.AutomaticSize.Y
+		row.BackgroundColor3 = THEME.SurfaceSoft; row.BackgroundTransparency = 0.25; row.BorderSizePixel = 0
+		row.LayoutOrder = nextOrder(); row.Parent = box; corner(row, 11); stroke(row, THEME.Border, 1, 0.6)
+		local rLay = Instance.new("UIListLayout"); rLay.SortOrder = Enum.SortOrder.LayoutOrder; rLay.Parent = row
+
+		local hdr = Instance.new("TextButton"); hdr.Size = UDim2.new(1, 0, 0, 42); hdr.BackgroundTransparency = 1; hdr.Text = ""
+		hdr.AutoButtonColor = false; hdr.LayoutOrder = 1; hdr.Parent = row
+		mkLabel(hdr, T(key), 13, Enum.Font.GothamMedium, THEME.TextMain, UDim2.fromOffset(12, 0), UDim2.new(1, -152, 1, 0))
+		local valChip = Instance.new("Frame"); valChip.Size = UDim2.fromOffset(126, 26); valChip.Position = UDim2.new(1, -138, 0.5, -13)
+		valChip.BackgroundColor3 = THEME.BgDeep; valChip.BackgroundTransparency = 0.2; valChip.BorderSizePixel = 0; valChip.Parent = hdr
+		corner(valChip, 10); local valStroke = stroke(valChip, THEME.AccentBright, 1, 0.35)
+		local valDot = Instance.new("Frame"); valDot.Size = UDim2.fromOffset(8, 8); valDot.Position = UDim2.new(0, 10, 0.5, -4)
+		valDot.BackgroundColor3 = THEME.AccentBright; valDot.BorderSizePixel = 0; valDot.Active = false; valDot.Parent = valChip; corner(valDot, 4)
+		local valLbl = mkLabel(valChip, "", 12, Enum.Font.GothamBold, THEME.TextMain, UDim2.fromOffset(24, 0), UDim2.new(1, -42, 1, 0))
+		local caret = mkLabel(valChip, "⌄", 12, Enum.Font.GothamBold, THEME.TextSub, UDim2.new(1, -20, 0, 0), UDim2.new(0, 16, 1, 0), Enum.TextXAlignment.Center)
+
+		local optWrap = Instance.new("Frame"); optWrap.Size = UDim2.new(1, 0, 0, 0); optWrap.AutomaticSize = Enum.AutomaticSize.Y
+		optWrap.BackgroundTransparency = 1; optWrap.Visible = false; optWrap.LayoutOrder = 2; optWrap.Parent = row
+		local optPad = Instance.new("UIPadding"); optPad.PaddingLeft = UDim.new(0, 10); optPad.PaddingRight = UDim.new(0, 10); optPad.PaddingBottom = UDim.new(0, 10); optPad.Parent = optWrap
+		local optGrid = Instance.new("Frame"); optGrid.BackgroundTransparency = 1; optGrid.Parent = optWrap
+		local rows = math.ceil(#options / 3); optGrid.Size = UDim2.new(1, 0, 0, rows * 30 + (rows - 1) * 6)
+		local gl = Instance.new("UIGridLayout"); gl.CellSize = UDim2.new(1 / 3, -4, 0, 30); gl.CellPadding = UDim2.fromOffset(6, 6)
+		gl.SortOrder = Enum.SortOrder.LayoutOrder; gl.Parent = optGrid
+
+		local optBtns = {}
+		local function paint(cur)
+			local col = (colorMap and colorMap[cur]) or THEME.AccentBright
+			valLbl.Text = tostring(cur); valDot.BackgroundColor3 = col; valStroke.Color = col
+			caret.Text = optWrap.Visible and "⌃" or "⌄"
+			for _, ob in ipairs(optBtns) do
+				local sel = (ob.val == cur)
+				local oc = (colorMap and colorMap[ob.val]) or THEME.AccentBright
+				ob.btn.BackgroundColor3 = sel and THEME.Accent or THEME.BgDeep
+				ob.btn.BackgroundTransparency = sel and 0.05 or 0.35
+				ob.lbl.TextColor3 = sel and THEME.Knob or THEME.TextSub
+				ob.st.Color = sel and oc or THEME.Border; ob.st.Transparency = sel and 0.1 or 0.55
+			end
+		end
+		for idx, opt in ipairs(options) do
+			local b = Instance.new("TextButton"); b.Text = ""; b.AutoButtonColor = false; b.BorderSizePixel = 0; b.LayoutOrder = idx; b.Parent = optGrid
+			corner(b, 8); local st = stroke(b, THEME.Border, 1, 0.55)
+			local d = Instance.new("Frame"); d.Size = UDim2.fromOffset(7, 7); d.Position = UDim2.new(0, 8, 0.5, -3.5)
+			d.BackgroundColor3 = (colorMap and colorMap[opt]) or THEME.AccentBright; d.BorderSizePixel = 0; d.Active = false; d.Parent = b; corner(d, 4)
+			local l = mkLabel(b, tostring(opt), 11, Enum.Font.GothamBold, THEME.TextSub, UDim2.fromOffset(20, 0), UDim2.new(1, -24, 1, 0))
+			optBtns[#optBtns + 1] = { val = opt, btn = b, lbl = l, st = st }
+			b.MouseButton1Click:Connect(function()
+				setVal(opt); optWrap.Visible = false; paint(opt); autoSaveTick(); syncAll()
+			end)
+		end
+		hdr.MouseButton1Click:Connect(function() optWrap.Visible = not optWrap.Visible; paint(getVal()) end)
+		paint(getVal()); Hub.Sync[#Hub.Sync + 1] = function() paint(getVal()) end
+		return row
+	end
+	-- 2-column glass feature tiles (quick toggles / actions) shown above the accordions
+	local function addCard(grid, spec)
+		local c = Instance.new("TextButton"); c.Text = ""; c.AutoButtonColor = false; c.BackgroundColor3 = WHITE; c.BackgroundTransparency = 0.18
+		c.BorderSizePixel = 0; c.LayoutOrder = nextOrder(); c.Parent = grid; corner(c, 16); grad(c, THEME.GlassTop, THEME.GlassBottom, 90)
+		local cs = stroke(c, THEME.Border, 1, 0.3)
+		local ic = Instance.new("Frame"); ic.Size = UDim2.fromOffset(40, 40); ic.Position = UDim2.new(0, 12, 0.5, -20); ic.BackgroundColor3 = WHITE; ic.BorderSizePixel = 0; ic.Parent = c
+		corner(ic, 12); grad(ic, spec.tint or THEME.Accent, THEME.Cyan, 45)
+		mkLabel(ic, spec.icon, 16, Enum.Font.GothamBold, THEME.Knob, nil, UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
+		mkLabel(c, T(spec.key), 13, Enum.Font.GothamBold, THEME.TextMain, UDim2.fromOffset(62, 16), UDim2.new(1, -132, 0, 20))
+		mkLabel(c, spec.run and T("card_run") or T("card_toggle"), 11, Enum.Font.Gotham, THEME.TextSub, UDim2.fromOffset(62, 40), UDim2.new(1, -132, 0, 16))
+		local chip = Instance.new("Frame"); chip.Size = UDim2.fromOffset(56, 24); chip.Position = UDim2.new(1, -66, 0.5, -12); chip.BorderSizePixel = 0; chip.Parent = c; corner(chip, 12)
+		local chipLbl = mkLabel(chip, "", 11, Enum.Font.GothamBold, THEME.Knob, nil, UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
+		local function paint()
+			if spec.run then
+				chip.BackgroundColor3 = THEME.SurfaceHover; chipLbl.Text = "RUN ›"
+			else
+				local on = spec.get() == true
+				chip.BackgroundColor3 = on and THEME.OnBg or THEME.OffBg; chipLbl.Text = on and "ON" or "OFF"
+				cs.Color = on and THEME.Cyan or THEME.Border; cs.Transparency = on and 0.15 or 0.3
+			end
+		end
+		paint(); if not spec.run then Hub.Sync[#Hub.Sync + 1] = paint end
+		c.MouseEnter:Connect(function() c.BackgroundTransparency = 0.05 end)
+		c.MouseLeave:Connect(function() c.BackgroundTransparency = 0.18 end)
+		c.MouseButton1Click:Connect(function()
+			if spec.run then pcall(spec.run)
+			else pcall(spec.set, not spec.get()); syncAll(); autoSaveTick() end
+		end)
+	end
+	local function makeCards(page, specs)
+		local grid = Instance.new("Frame"); grid.Name = "Cards"; grid.BackgroundTransparency = 1; grid.LayoutOrder = nextOrder()
+		local rows = math.ceil(#specs / 2); grid.Size = UDim2.new(1, 0, 0, rows * 78 + (rows - 1) * 12); grid.Parent = page
+		local gl = Instance.new("UIGridLayout"); gl.CellSize = UDim2.new(0.5, -6, 0, 78); gl.CellPadding = UDim2.fromOffset(12, 12)
+		gl.SortOrder = Enum.SortOrder.LayoutOrder; gl.Parent = grid
+		for _, s in ipairs(specs) do addCard(grid, s) end
+	end
+
+	-- ===== Tabs (vertical sidebar) + pages (center workspace) =====
+	local tabDefs = {
+		{ id = "farm", key = "tab_farm", icon = "⚔" },
+		{ id = "drum", key = "tab_drum", icon = "♪" },
+		{ id = "pet", key = "tab_pet", icon = "★" },
+		{ id = "soul", key = "tab_soul", icon = "🔮" },
+		{ id = "player", key = "tab_player", icon = "🛡" },
+		{ id = "fps", key = "tab_fps", icon = "⚡" },
+		{ id = "settings", key = "tab_settings", icon = "⚙" },
+	}
+	local PAGE_DESC = { farm = "sec_autofarm_desc", drum = "desc_drum", pet = "desc_pet", soul = "desc_soul", player = "desc_player", fps = "sec_fps_desc", settings = "desc_settings" }
+	local function paintTabs()
+		for id, t in pairs(tabBtns) do
+			local on = (id == activeTab)
+			t.hl.Visible = on; t.glow.Visible = on; t.bar.Visible = on
+			t.txt.TextColor3 = on and THEME.Knob or THEME.TextSub; t.ic.TextColor3 = on and THEME.Knob or THEME.TextSub
+			t.btn.BackgroundTransparency = 1
+		end
+	end
+	for _, td in ipairs(tabDefs) do
+		local p = Instance.new("Frame"); p.Name = "Page_" .. td.id; p.Size = UDim2.new(1, 0, 0, 0); p.BackgroundTransparency = 1; p.Visible = false
+		p.LayoutOrder = nextOrder(); p.Parent = scroll
+		local pl = Instance.new("UIListLayout"); pl.Padding = UDim.new(0, 12); pl.SortOrder = Enum.SortOrder.LayoutOrder; pl.Parent = p
+		track(pl:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function() p.Size = UDim2.new(1, 0, 0, pl.AbsoluteContentSize.Y) end))
+		pages[td.id] = p
+
+		local b = Instance.new("TextButton"); b.Name = "Tab_" .. td.id; b.Size = UDim2.new(1, 0, 0, 34); b.BackgroundColor3 = THEME.SurfaceHover
+		b.BackgroundTransparency = 1; b.Text = ""; b.AutoButtonColor = false; b.BorderSizePixel = 0; b.LayoutOrder = nextOrder(); b.Parent = tabList; corner(b, 11)
+		local glow = Instance.new("Frame"); glow.Size = UDim2.new(1, 4, 1, 4); glow.Position = UDim2.fromOffset(-2, -2); glow.BackgroundColor3 = THEME.Accent
+		glow.BackgroundTransparency = 0.8; glow.BorderSizePixel = 0; glow.Active = false; glow.Visible = false; glow.ZIndex = 0; glow.Parent = b; corner(glow, 13)
+		local hl = Instance.new("Frame"); hl.Size = UDim2.fromScale(1, 1); hl.BackgroundColor3 = WHITE; hl.BorderSizePixel = 0; hl.Active = false
+		hl.Visible = false; hl.ZIndex = 1; hl.Parent = b; corner(hl, 11); grad(hl, THEME.Accent, THEME.Cyan, 0); stroke(hl, THEME.Cyan, 1, 0.25)
+		local bar = Instance.new("Frame"); bar.Size = UDim2.fromOffset(3, 18); bar.Position = UDim2.new(0, 4, 0.5, -9); bar.BackgroundColor3 = THEME.Knob
+		bar.BorderSizePixel = 0; bar.Active = false; bar.Visible = false; bar.ZIndex = 2; bar.Parent = b; corner(bar, 2)
+		local ic = mkLabel(b, td.icon, 14, Enum.Font.GothamBold, THEME.TextSub, UDim2.fromOffset(12, 0), UDim2.fromOffset(26, 34), Enum.TextXAlignment.Center)
+		local tx = mkLabel(b, T(td.key), 13, Enum.Font.GothamBold, THEME.TextSub, UDim2.fromOffset(44, 0), UDim2.new(1, -50, 1, 0))
+		b.MouseEnter:Connect(function() if activeTab ~= td.id then b.BackgroundTransparency = 0.75 end end)
+		b.MouseLeave:Connect(function() b.BackgroundTransparency = 1 end)
+		b.MouseButton1Click:Connect(function() selectTab(td.id) end)
+		tabBtns[td.id] = { btn = b, hl = hl, glow = glow, bar = bar, txt = tx, ic = ic, def = td }
+	end
+
+	-- FARM PAGE
+	makeCards(pages.farm, {
+		{ icon = "🎯", key = "tg_farm", get = function() return Hub.Flags.AutoFarm end, set = function(v) Hub.Flags.AutoFarm = v end },
+		{ icon = "👊", key = "tg_punch", get = function() return Hub.Flags.AutoPunch end, set = function(v) Hub.Flags.AutoPunch = v end },
+		{ icon = "⚔", key = "tg_equip", tint = THEME.Indigo, get = function() return Hub.Flags.AutoEquipBest end, set = function(v) Hub.Flags.AutoEquipBest = v end },
+		{ icon = "⚡", key = "btn_equipnow", tint = THEME.Violet, run = function() pcall(function() ArmyAction:FireServer("EquipBest") end); notify("EquipBest") end },
+	})
+	local fBox = makeAccordion(pages.farm, "sec_autofarm", "7", "🎯", true)
+	addToggle(fBox, "tg_farm", function() return Hub.Flags.AutoFarm end, function(v) Hub.Flags.AutoFarm = v end)
+	addSlider(fBox, "sl_farmtime", 5, 60, 1, function() return Hub.Flags.FarmTime end, function(v) Hub.Flags.FarmTime = v end)
+	addToggle(fBox, "tg_punch", function() return Hub.Flags.AutoPunch end, function(v) Hub.Flags.AutoPunch = v end)
+	addSlider(fBox, "sl_punchdelay", 0.1, 2.5, 0.05, function() return Hub.Flags.PunchDelay end, function(v) Hub.Flags.PunchDelay = v end)
+	addSlider(fBox, "sl_punchrange", 5, 45, 1, function() return Hub.Flags.PunchRange end, function(v) Hub.Flags.PunchRange = v end)
+	addToggle(fBox, "tg_approach", function() return Hub.Flags.Approach end, function(v) Hub.Flags.Approach = v end)
+	addToggle(fBox, "tg_warprare", function() return Hub.Flags.AutoWarpRare end, function(v) Hub.Flags.AutoWarpRare = v end)
+	local eBox = makeAccordion(pages.farm, "sec_equip", "3", "⚔")
+	addToggle(eBox, "tg_equip", function() return Hub.Flags.AutoEquipBest end, function(v) Hub.Flags.AutoEquipBest = v end)
+	addSlider(eBox, "sl_equipdelay", 2, 30, 1, function() return Hub.Flags.EquipDelay end, function(v) Hub.Flags.EquipDelay = v end)
+	addButton(eBox, "btn_equipnow", function() pcall(function() ArmyAction:FireServer("EquipBest") end); notify("EquipBest") end)
+
+	-- DRUM PAGE
+	makeCards(pages.drum, {
+		{ icon = "🥁", key = "tg_autodrum", get = function() return Hub.Flags.AutoDrum end, set = function(v) Hub.Flags.AutoDrum = v end },
+		{ icon = "×2", key = "tg_passcmd", tint = THEME.Indigo, get = function() return Hub.Flags.PassCmd end, set = function(v) Hub.Flags.PassCmd = v end },
+		{ icon = "💰", key = "tg_passcoins", tint = THEME.Indigo, get = function() return Hub.Flags.PassCoins end, set = function(v) Hub.Flags.PassCoins = v end },
+		{ icon = "🛒", key = "btn_buydrum", tint = THEME.Violet, run = function() goUpgradeShrine(); if UpgradeAction then pcall(function() UpgradeAction:FireServer("Drum") end) end end },
+	})
+	local dBox = makeAccordion(pages.drum, "sec_drum", "6", "🥁", true)
+	addToggle(dBox, "tg_autodrum", function() return Hub.Flags.AutoDrum end, function(v) Hub.Flags.AutoDrum = v end)
+	addSlider(dBox, "sl_drummult", 1, 20, 1, function() return Hub.Flags.DrumMult end, function(v) Hub.Flags.DrumMult = v end)
+	addToggle(dBox, "tg_passcmd", function() return Hub.Flags.PassCmd end, function(v) Hub.Flags.PassCmd = v end)
+	addSlider(dBox, "sl_moneymult", 1, 20, 1, function() return Hub.Flags.MoneyMult end, function(v) Hub.Flags.MoneyMult = v end)
+	addToggle(dBox, "tg_passcoins", function() return Hub.Flags.PassCoins end, function(v) Hub.Flags.PassCoins = v end)
+	addButton(dBox, "btn_buydrum", function() goUpgradeShrine(); if UpgradeAction then pcall(function() UpgradeAction:FireServer("Drum") end) end end)
+	local adBox = makeAccordion(pages.drum, "sec_admdrum", "6", "⚡")
+	addButton(adBox, "btn_adm_drum", function() fireAdminDrum(Hub.Flags.AdminDrumArg) end)
+	addToggle(adBox, "tg_adm_ride", function() return Hub.Flags.AdminDrumRide end, function(v) Hub.Flags.AdminDrumRide = v end)
+	addButton(adBox, "btn_admin_check", function() tryAdmin("check") end)
+	addButton(adBox, "btn_admin_info", function() tryAdmin("info") end)
+	addButton(adBox, "btn_admin_abuse", function() tryAdmin("abuse"); fireAdminDrum(1) end)
+	addButton(adBox, "btn_admin_unlock", function() for i = 1, ZONE_COUNT do pcall(function() lp:SetAttribute("Zone" .. i, true) end) end; notify("Unlocked zones") end)
+
+	-- PET PAGE
+	makeCards(pages.pet, {
+		{ icon = "🐾", key = "tg_petgod", get = function() return Hub.Flags.PetGod end, set = function(v) Hub.Flags.PetGod = v; if v then Hub.RefillPets() end end },
+		{ icon = "📌", key = "tg_pinmax", tint = THEME.Indigo, get = function() return Hub.Flags.PetPinMax end, set = function(v) Hub.Flags.PetPinMax = v end },
+		{ icon = "❤", key = "btn_petfull", tint = THEME.Violet, run = function() notify("Refilled: " .. tostring(Hub.RefillPets())) end },
+		{ icon = "🔒", key = "btn_petrelock", tint = THEME.Violet, run = function() notify("Re-locked: " .. tostring(Hub.RelockPets())) end },
+	})
+	local pBox = makeAccordion(pages.pet, "sec_pet", "8", "🐾", true)
+	addToggle(pBox, "tg_petgod", function() return Hub.Flags.PetGod end, function(v) Hub.Flags.PetGod = v; if v then Hub.RefillPets() end end)
+	addSlider(pBox, "sl_pethp", 1, 100, 1, function() return Hub.Flags.PetHP end, function(v) Hub.Flags.PetHP = v; Hub.RefillPets() end)
+	addButton(pBox, "btn_petfull", function() notify("Refilled: " .. tostring(Hub.RefillPets())) end)
+	addToggle(pBox, "tg_immortal", function() return Hub.Flags.PetGod end, function(v) Hub.Flags.PetGod = v end, "tg_immortal_desc")
+	addToggle(pBox, "tg_pinmax", function() return Hub.Flags.PetPinMax end, function(v) Hub.Flags.PetPinMax = v end)
+	addSlider(pBox, "sl_lockdelay", 0.01, 0.5, 0.01, function() return Hub.Flags.PetLockDelay end, function(v) Hub.Flags.PetLockDelay = v end)
+	addButton(pBox, "btn_petrelock", function() notify("Re-locked: " .. tostring(Hub.RelockPets())) end)
+	addButton(pBox, "btn_petunlock", function() Hub.ClearPetLock(); notify("Cleared pet hooks") end)
+
+	-- AUTO-SOUL PAGE (dedicated tab)
+	local function runEquipBest()
+		local ok, msg = Hub.EquipBest()
+		notify(ok and msg or tostring(msg))
+	end
+	makeCards(pages.soul, {
+		{ icon = "🔮", key = "tg_autosoul", get = function() return Hub.Flags.AutoSoul end, set = function(v) Hub.Flags.AutoSoul = v end },
+		{ icon = "💨", key = "tg_soul_release", tint = THEME.Indigo, get = function() return Hub.Flags.ReleaseBelowRarity end, set = function(v) Hub.Flags.ReleaseBelowRarity = v end },
+		{ icon = "⚔", key = "tg_soul_autoequip", tint = THEME.Indigo, get = function() return Hub.Flags.AutoEquipAfterSummon end, set = function(v) Hub.Flags.AutoEquipAfterSummon = v end },
+		{ icon = "⚡", key = "btn_soul_equip", tint = THEME.Violet, run = runEquipBest },
+	})
+	local soulBox = makeAccordion(pages.soul, "sec_soul", "3", "🔮", true)
+	addToggle(soulBox, "tg_autosoul", function() return Hub.Flags.AutoSoul end, function(v) Hub.Flags.AutoSoul = v end)
+	addDropdown(soulBox, "dd_soul_rarity", SOUL_RARITIES, function() return normalizeSoulRarity(Hub.Flags.SoulMinRarity) end, function(v) Hub.Flags.SoulMinRarity = normalizeSoulRarity(v) end, SOUL_RARITY_COLOR)
+	addToggle(soulBox, "tg_soul_release", function() return Hub.Flags.ReleaseBelowRarity end, function(v) Hub.Flags.ReleaseBelowRarity = v end)
+
+	local soulArmyBox = makeAccordion(pages.soul, "sec_soul_army", "2", "⚔", true)
+	addButton(soulArmyBox, "btn_soul_equip", runEquipBest)
+	addToggle(soulArmyBox, "tg_soul_autoequip", function() return Hub.Flags.AutoEquipAfterSummon end, function(v) Hub.Flags.AutoEquipAfterSummon = v end)
+
+	-- Compact Soul Stats Card (live Souls/hr, Summoned, Released, Coins/hr, Rarity Breakdown + Reset)
+	local soulStatsCard = glass(pages.soul, "SoulStatsCard", 16)
+	soulStatsCard.Size = UDim2.new(1, 0, 0, 0); soulStatsCard.AutomaticSize = Enum.AutomaticSize.Y; soulStatsCard.LayoutOrder = nextOrder()
+	local ssPad = Instance.new("UIPadding"); ssPad.PaddingTop = UDim.new(0, 12); ssPad.PaddingBottom = UDim.new(0, 12); ssPad.PaddingLeft = UDim.new(0, 14); ssPad.PaddingRight = UDim.new(0, 14); ssPad.Parent = soulStatsCard
+	local ssLay = Instance.new("UIListLayout"); ssLay.Padding = UDim.new(0, 8); ssLay.SortOrder = Enum.SortOrder.LayoutOrder; ssLay.Parent = soulStatsCard
+
+	local ssTop = Instance.new("Frame"); ssTop.Size = UDim2.new(1, 0, 0, 26); ssTop.BackgroundTransparency = 1; ssTop.LayoutOrder = 1; ssTop.Parent = soulStatsCard
+	mkLabel(ssTop, "📊  " .. T("soul_stats_title"), 13, Enum.Font.GothamBold, THEME.TextMain, UDim2.fromOffset(0, 0), UDim2.new(1, -110, 1, 0))
+	local btnResetSoulStats = Instance.new("TextButton"); btnResetSoulStats.Size = UDim2.fromOffset(102, 26); btnResetSoulStats.Position = UDim2.new(1, -102, 0, 0)
+	btnResetSoulStats.BackgroundColor3 = THEME.SurfaceSoft; btnResetSoulStats.BackgroundTransparency = 0.15; btnResetSoulStats.TextColor3 = THEME.TextAccent
+	btnResetSoulStats.Font = Enum.Font.GothamBold; btnResetSoulStats.TextSize = 11; btnResetSoulStats.Text = "↺ " .. T("soul_st_reset")
+	btnResetSoulStats.BorderSizePixel = 0; btnResetSoulStats.Parent = ssTop; corner(btnResetSoulStats, 9); stroke(btnResetSoulStats, THEME.Border, 1, 0.4)
+
+	local ssGrid = Instance.new("Frame"); ssGrid.Size = UDim2.new(1, 0, 0, 92); ssGrid.BackgroundTransparency = 1; ssGrid.LayoutOrder = 2; ssGrid.Parent = soulStatsCard
+	local ssGL = Instance.new("UIGridLayout"); ssGL.CellSize = UDim2.new(0.5, -4, 0, 42); ssGL.CellPadding = UDim2.fromOffset(8, 8); ssGL.SortOrder = Enum.SortOrder.LayoutOrder; ssGL.Parent = ssGrid
+	local function mkStatTile(lblKey, col)
+		local tile = Instance.new("Frame"); tile.BackgroundColor3 = THEME.BgDeep; tile.BackgroundTransparency = 0.3; tile.BorderSizePixel = 0
+		tile.LayoutOrder = nextOrder(); tile.Parent = ssGrid; corner(tile, 10); stroke(tile, THEME.Border, 1, 0.55)
+		mkLabel(tile, T(lblKey), 10, Enum.Font.GothamBold, THEME.TextSub, UDim2.fromOffset(10, 4), UDim2.new(1, -20, 0, 14))
+		return mkLabel(tile, "0", 13, Enum.Font.GothamBlack, col or THEME.TextMain, UDim2.fromOffset(10, 19), UDim2.new(1, -20, 0, 18))
+	end
+	local stSoulsVal = mkStatTile("soul_st_souls", THEME.TextAccent)
+	local stCoinsVal = mkStatTile("soul_st_coins", THEME.Warn)
+	local stSummonVal = mkStatTile("soul_st_summon", THEME.Online)
+	local stReleaseVal = mkStatTile("soul_st_release", THEME.TextSub)
+
+	local ssRarWrap = Instance.new("Frame"); ssRarWrap.Size = UDim2.new(1, 0, 0, 0); ssRarWrap.AutomaticSize = Enum.AutomaticSize.Y
+	ssRarWrap.BackgroundColor3 = THEME.BgDeep; ssRarWrap.BackgroundTransparency = 0.35; ssRarWrap.BorderSizePixel = 0; ssRarWrap.LayoutOrder = 3; ssRarWrap.Parent = soulStatsCard
+	corner(ssRarWrap, 10); stroke(ssRarWrap, THEME.Border, 1, 0.55)
+	local srPad = Instance.new("UIPadding"); srPad.PaddingTop = UDim.new(0, 7); srPad.PaddingBottom = UDim.new(0, 8); srPad.PaddingLeft = UDim.new(0, 10); srPad.PaddingRight = UDim.new(0, 10); srPad.Parent = ssRarWrap
+	local srLay = Instance.new("UIListLayout"); srLay.Padding = UDim.new(0, 3); srLay.SortOrder = Enum.SortOrder.LayoutOrder; srLay.Parent = ssRarWrap
+	local srHdr = mkLabel(ssRarWrap, T("soul_st_rarity"), 10, Enum.Font.GothamBold, THEME.TextSub, nil, UDim2.new(1, 0, 0, 14)); srHdr.LayoutOrder = 1
+	local stRarityVal = mkLabel(ssRarWrap, T("soul_st_nodata"), 11, Enum.Font.GothamMedium, THEME.TextMain, nil, UDim2.new(1, 0, 0, 0))
+	stRarityVal.AutomaticSize = Enum.AutomaticSize.Y; stRarityVal.TextWrapped = true; stRarityVal.TextTruncate = Enum.TextTruncate.None; stRarityVal.LayoutOrder = 2
+
+	local function refreshSoulStatsUI()
+		local st = Hub.SoulStats
+		if not st then return end
+		local hours = (os.clock() - st.startAt) / 3600
+		local soulRate = (hours > 0.001) and math.floor(st.souls / hours) or 0
+		local coinRate = (hours > 0.001) and math.floor(st.coins / hours) or 0
+		stSoulsVal.Text = string.format("%d  (%d/hr)", st.souls, soulRate)
+		stCoinsVal.Text = string.format("%d  (%d/hr)", math.floor(st.coins), coinRate)
+		stSummonVal.Text = tostring(st.summons)
+		stReleaseVal.Text = tostring(st.releases)
+		local parts = {}
+		for _, r in ipairs(RARITY_ORDER) do
+			if st.byRarity[r] then parts[#parts + 1] = string.format("%s: %d", r, st.byRarity[r]) end
+		end
+		if st.byRarity.Boss then parts[#parts + 1] = "Boss: " .. tostring(st.byRarity.Boss) end
+		stRarityVal.Text = (#parts > 0) and table.concat(parts, " | ") or T("soul_st_nodata")
+	end
+	btnResetSoulStats.MouseButton1Click:Connect(function()
+		Hub.ResetSoulStats(); refreshSoulStatsUI(); notify(T("soul_st_reset_done"))
+	end)
+	refreshSoulStatsUI()
+	task.spawn(function()
+		while Hub.Running and Hub.UIGen == uiGen and gui.Parent do
+			if root.Visible and pages.soul.Visible then pcall(refreshSoulStatsUI) end
+			task.wait(1)
+		end
+	end)
+
+	local soulInfo = glass(pages.soul, "InfoCard", 16)
+	soulInfo.Size = UDim2.new(1, 0, 0, 0); soulInfo.AutomaticSize = Enum.AutomaticSize.Y; soulInfo.LayoutOrder = nextOrder()
+	local siPad = Instance.new("UIPadding"); siPad.PaddingTop = UDim.new(0, 12); siPad.PaddingBottom = UDim.new(0, 14); siPad.PaddingLeft = UDim.new(0, 14); siPad.PaddingRight = UDim.new(0, 14); siPad.Parent = soulInfo
+	local siLay = Instance.new("UIListLayout"); siLay.Padding = UDim.new(0, 6); siLay.SortOrder = Enum.SortOrder.LayoutOrder; siLay.Parent = soulInfo
+	local siHdr = mkLabel(soulInfo, "ℹ  " .. T("soul_info_title"), 13, Enum.Font.GothamBold, THEME.TextAccent, nil, UDim2.new(1, 0, 0, 18))
+	siHdr.LayoutOrder = 1; siHdr.Active = false
+	local siBody = mkLabel(soulInfo, T("soul_info_body"), 12, Enum.Font.Gotham, THEME.TextSub, nil, UDim2.new(1, 0, 0, 0))
+	siBody.AutomaticSize = Enum.AutomaticSize.Y; siBody.TextWrapped = true; siBody.TextTruncate = Enum.TextTruncate.None; siBody.LineHeight = 1.25
+	siBody.LayoutOrder = 2; siBody.Active = false
+
+	-- PLAYER PAGE
+	makeCards(pages.player, {
+		{ icon = "🏃", key = "tg_speed", get = function() return Hub.Flags.SpeedOn end, set = function(v) Hub.Flags.SpeedOn = v end },
+		{ icon = "🕊", key = "tg_fly", tint = THEME.Indigo, get = function() return Hub.Flags.Fly end, set = function(v) Hub.Flags.Fly = v; if v then Hub.StartFly() else Hub.StopFly() end end },
+		{ icon = "🛡", key = "tg_god", tint = THEME.Indigo, get = function() return Hub.Flags.God end, set = function(v) Hub.Flags.God = v end },
+		{ icon = "⏰", key = "tg_afk", tint = THEME.Violet, get = function() return Hub.Flags.AntiAFK end, set = function(v) Hub.Flags.AntiAFK = v end },
+	})
+	local mBox = makeAccordion(pages.player, "sec_move", "8", "🏃", true)
+	addToggle(mBox, "tg_speed", function() return Hub.Flags.SpeedOn end, function(v) Hub.Flags.SpeedOn = v end)
+	addSlider(mBox, "sl_speed", 16, 250, 2, function() return Hub.Flags.Speed end, function(v) Hub.Flags.Speed = v end)
+	addToggle(mBox, "tg_jump", function() return Hub.Flags.JumpOn end, function(v) Hub.Flags.JumpOn = v end)
+	addSlider(mBox, "sl_jump", 50, 250, 5, function() return Hub.Flags.Jump end, function(v) Hub.Flags.Jump = v end)
+	addToggle(mBox, "tg_god", function() return Hub.Flags.God end, function(v) Hub.Flags.God = v end)
+	addToggle(mBox, "tg_fly", function() return Hub.Flags.Fly end, function(v) Hub.Flags.Fly = v; if v then Hub.StartFly() else Hub.StopFly() end end)
+	addSlider(mBox, "sl_flyspeed", 20, 300, 10, function() return Hub.Flags.FlySpeed end, function(v) Hub.Flags.FlySpeed = v end)
+	addButton(mBox, "btn_home", function() warpToZone(1) end)
+	local aBox = makeAccordion(pages.player, "sec_afk", "6", "🛡")
+	addToggle(aBox, "tg_afk", function() return Hub.Flags.AntiAFK end, function(v) Hub.Flags.AntiAFK = v end)
+	addSlider(aBox, "sl_afkint", 15, 180, 5, function() return Hub.Flags.AFKInterval end, function(v) Hub.Flags.AFKInterval = v end)
+	addToggle(aBox, "tg_afkwalk", function() return Hub.Flags.AFKWalk end, function(v) Hub.Flags.AFKWalk = v end)
+	addToggle(aBox, "tg_afkjump", function() return Hub.Flags.AFKJump end, function(v) Hub.Flags.AFKJump = v end)
+	addToggle(aBox, "tg_kickguard", function() return Hub.Flags.KickGuard end, function(v) Hub.Flags.KickGuard = v end)
+	addButton(aBox, "btn_afktest", function() afkTick(); notify("AFK wake #" .. Hub.AFKCount) end)
+
+	-- BOOST FPS PAGE
+	makeCards(pages.fps, {
+		{ icon = "⚡", key = "tg_fps_boost", get = function() return Hub.Flags.FPSBoost end, set = function(v) Hub.Flags.FPSBoost = v; if v then Hub.ApplyFPSBoost() end end },
+		{ icon = "✨", key = "tg_fps_fx", tint = THEME.Indigo, get = function() return Hub.Flags.FPSRemoveEffects end, set = function(v) Hub.Flags.FPSRemoveEffects = v end },
+		{ icon = "🚀", key = "btn_fps_now", tint = THEME.Violet, run = function() Hub.ApplyFPSBoost(); notify("FPS Boosted!") end },
+		{ icon = "↺", key = "btn_fps_restore", tint = THEME.Violet, run = function() Hub.RestoreFPS(); notify("Graphics restored") end },
+	})
+	local fpsBox = makeAccordion(pages.fps, "sec_fps", "7", "⚡", true)
+	addToggle(fpsBox, "tg_fps_boost", function() return Hub.Flags.FPSBoost end, function(v) Hub.Flags.FPSBoost = v; if v then Hub.ApplyFPSBoost() end end)
+	addToggle(fpsBox, "tg_fps_fx", function() return Hub.Flags.FPSRemoveEffects end, function(v) Hub.Flags.FPSRemoveEffects = v end)
+	addToggle(fpsBox, "tg_fps_terrain", function() return Hub.Flags.FPSLowTerrain end, function(v) Hub.Flags.FPSLowTerrain = v end)
+	addToggle(fpsBox, "tg_fps_unlock", function() return Hub.Flags.FPSUnlockCap end, function(v) Hub.Flags.FPSUnlockCap = v end)
+	addSlider(fpsBox, "sl_fps_cap", 60, 360, 30, function() return Hub.Flags.FPSTargetCap end, function(v) Hub.Flags.FPSTargetCap = v end)
+	addButton(fpsBox, "btn_fps_now", function() Hub.ApplyFPSBoost(); notify("FPS Boosted!") end)
+	addButton(fpsBox, "btn_fps_restore", function() Hub.RestoreFPS(); notify("Graphics restored") end)
+
+	-- SETTINGS PAGE
+	makeCards(pages.settings, {
+		{ icon = "💾", key = "tg_autosave", get = function() return Hub.AutoSave end, set = function(v) Hub.AutoSave = v end },
+		{ icon = "❄", key = "tg_snow", tint = THEME.Indigo, get = function() return Hub.SnowAnim end, set = function(v) setSnow(v) end },
+		{ icon = "🔘", key = "tg_float_btn", tint = THEME.Indigo, get = function() return Hub.ShowFloatBtn end, set = function(v) Hub.ShowFloatBtn = v; floatBtn.Visible = v and (not root.Visible) end },
+		{ icon = "⌨", key = "btn_set_key", tint = THEME.Violet, run = function() startKeyCapture() end },
+	})
+	local sBox = makeAccordion(pages.settings, "sec_ui", "16", "⚙", true)
+	addToggle(sBox, "tg_autosave", function() return Hub.AutoSave end, function(v) Hub.AutoSave = v end)
+	addButton(sBox, "btn_save_now", function() notify(Hub.SaveConfig(false) and "Saved!" or "Save failed") end)
+	addButton(sBox, "btn_reset_cfg", function() Hub.Flags = cloneFlags(DEFAULT_FLAGS); Hub.SaveConfig(true); Hub.BuildUI() end)
+	local keyBtn = addButton(sBox, "btn_set_key", function() startKeyCapture() end)
+	keyBtn.MouseButton2Click:Connect(function() Hub.ResetToggleKey() end) -- right-click = reset to F2
+	addButton(sBox, "btn_reset_key", function() Hub.ResetToggleKey() end)
+	addToggle(sBox, "tg_float_btn", function() return Hub.ShowFloatBtn end, function(v) Hub.ShowFloatBtn = v; floatBtn.Visible = v and (not root.Visible) end)
+	addToggle(sBox, "tg_fps_hud", function() return Hub.ShowFpsHud end, function(v) Hub.ShowFpsHud = v; refreshPill() end)
+	addToggle(sBox, "tg_snow", function() return Hub.SnowAnim end, function(v) setSnow(v) end)
+	addToggle(sBox, "tg_bg_img", function() return Hub.BGEnabled end, function(v) Hub.BGEnabled = v; bgImg.Visible = v; glowLayer.Visible = v end)
+	addToggle(sBox, "tg_aura_anim", function() return Hub.AuraAnim end, function(v) Hub.AuraAnim = v end)
+	addSlider(sBox, "sl_bg_alpha", 0, 0.85, 0.05, function() return Hub.BGTransparency end, function(v) Hub.BGTransparency = v; bgImg.ImageTransparency = v end)
+	addSlider(sBox, "sl_ov_alpha", 0.1, 0.9, 0.05, function() return Hub.OverlayTransparency end, function(v) Hub.OverlayTransparency = v; bgOverlay.BackgroundTransparency = v end)
+	addSlider(sBox, "sl_scale", 70, 130, 5, function() return Hub.UIScalePct end, function(v) Hub.UIScalePct = v; applyScale() end)
+	addButton(sBox, "dd_lang", function() Hub.Lang = (Hub.Lang == "th") and "en" or "th"; autoSaveTick(); Hub.BuildUI() end)
+
+	-- ===== Keybind labels / floating pill =====
+	refreshPill = function()
+		local f = tonumber(fpsVal.Text)
+		local txt = "PA [" .. keyName() .. "]"
+		if Hub.ShowFpsHud then txt = txt .. "  ·  " .. (f and tostring(f) or "--") .. " FPS" end
+		floatBtn.Text = txt
+		local fv = f or 60
+		pillDot.BackgroundColor3 = (fv >= 50 and THEME.Online) or (fv >= 30 and THEME.Warn) or THEME.Danger
+	end
+	track(fpsVal:GetPropertyChangedSignal("Text"):Connect(refreshPill))
+	refreshKeyLabels = function()
+		local name = keyName()
+		local waiting = Hub.WaitingKeybind
+		if keyBtn and keyBtn.Parent then
+			keyBtn.Text = waiting and ("... [" .. name .. "]  " .. T("key_wait")) or (T("btn_set_key") .. " [" .. name .. "]  •  " .. T("key_hint"))
+			keyBtn.BackgroundColor3 = waiting and THEME.AccentBright or THEME.Accent
+		end
+		keyChipLbl.Text = waiting and "..." or name
+		hdrKeyLbl.Text = "⌨  " .. (waiting and "..." or name)
+		refreshPill()
+	end
+	startKeyCapture = function()
+		Hub.WaitingKeybind = not Hub.WaitingKeybind
+		refreshKeyLabels()
+		notify(Hub.WaitingKeybind and T("key_wait") or T("key_cancel"))
+	end
+	refreshKeyLabels()
+	for _, kb in ipairs({ keyChip, hdrKey }) do
+		kb.MouseButton1Click:Connect(function() startKeyCapture() end)
+		kb.MouseButton2Click:Connect(function() Hub.ResetToggleKey() end)
+	end
+
+	-- ===== Tab selection / search / expand =====
+	selectTab = function(id)
+		if not pages[id] then id = "farm" end
+		activeTab = id; Hub.UITab = id
+		if searchBox.Text ~= "" then searchBox.Text = "" end
+		for k, p in pairs(pages) do
+			p.Visible = (k == id)
+			for _, child in ipairs(p:GetChildren()) do
+				if child:IsA("GuiObject") then
+					child.Visible = true
+					local box = child:FindFirstChild("Body")
+					if box then box.Visible = openState[box] == true end
+				end
+			end
+		end
+		paintTabs()
+		local td = tabBtns[id] and tabBtns[id].def
+		pageTitle.Text = (td and (td.icon .. "  ") or "") .. T("tab_" .. id)
+		pageSub.Text = T(PAGE_DESC[id] or "")
+		scroll.CanvasPosition = Vector2.new(0, 0)
+	end
+
+	track(searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+		local q = string.lower(searchBox.Text):gsub("^%s+", ""):gsub("%s+$", "")
+		if q == "" then selectTab(activeTab); return end
+		for _, p in pairs(pages) do
+			p.Visible = true
+			for _, child in ipairs(p:GetChildren()) do
+				if child:IsA("GuiObject") then
+					if child.Name == "Accordion" then
+						local hit = false
+						for _, d in ipairs(child:GetDescendants()) do
+							if (d:IsA("TextLabel") or d:IsA("TextButton")) and string.find(string.lower(d.Text), q, 1, true) then hit = true; break end
+						end
+						child.Visible = hit
+						local box = child:FindFirstChild("Body"); if box then box.Visible = hit end
+					else
+						child.Visible = false
+					end
+				end
+			end
+		end
+		pageTitle.Text = "🔍  " .. searchBox.Text
+		pageSub.Text = T("search_results")
+		scroll.CanvasPosition = Vector2.new(0, 0)
+	end))
+
+	btnExpand.MouseButton1Click:Connect(function()
+		expandAll = not expandAll
+		for _, box in ipairs(accordions) do openState[box] = expandAll end
+		btnExpand.Text = "⇕  " .. (expandAll and T("collapse_all") or T("expand_all"))
+		selectTab(activeTab)
+	end)
+	btnPreset.MouseButton1Click:Connect(function()
+		Hub.Flags.AutoFarm = true; Hub.Flags.AutoPunch = true; Hub.Flags.Approach = true; Hub.Flags.AntiAFK = true; Hub.Flags.PetGod = true
+		pcall(Hub.RefillPets)
+		syncAll(); autoSaveTick(); notify(T("preset_applied"))
+	end)
+
+	-- ===== Open / close / hotkey =====
+	local function setOpen(open)
+		if booting then return end
+		root.Visible = open
+		floatBtn.Visible = (not open) and Hub.ShowFloatBtn
+		if open then
+			local tgt = targetScale()
+			scaleObj.Scale = tgt * 0.94
+			TweenService:Create(scaleObj, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = tgt }):Play()
+			task.delay(0.2, clampOnScreen, root)
+		else
+			refreshPill(); task.defer(clampOnScreen, floatBtn)
+		end
+	end
+	btnMin.MouseButton1Click:Connect(function() setOpen(false) end)
+	floatBtn.MouseButton1Click:Connect(function() if floatDragged() then return end; setOpen(true) end)
+	floatBtn.MouseButton2Click:Connect(function() Hub.ResetToggleKey() end) -- right-click pill = reset key to F2
+	btnClose.MouseButton1Click:Connect(function() Hub.Stop() end)
+
+	track(UIS.InputBegan:Connect(function(inp, gp)
+		if inp.UserInputType ~= Enum.UserInputType.Keyboard then return end
+		if gp or UIS:GetFocusedTextBox() then return end
+		if Hub.WaitingKeybind then
+			if inp.KeyCode == Enum.KeyCode.Escape then
+				Hub.WaitingKeybind = false; refreshKeyLabels(); notify(T("key_cancel"))
+			elseif not isValidToggleKey(inp.KeyCode) then
+				notify(T("key_invalid"))
+			else
+				Hub.ToggleKey = inp.KeyCode; Hub.WaitingKeybind = false
+				refreshKeyLabels()
+				autoSaveTick(); notify(T("key_set") .. Hub.ToggleKey.Name)
+			end
+		elseif inp.KeyCode == Hub.ToggleKey then setOpen(not root.Visible) end
+	end))
+
+	track(gui.Destroying:Connect(function()
+		for _, tw in ipairs(infTweens) do pcall(function() tw:Cancel() end) end
+	end))
+
+	-- ===== Startup boot loader overlay (first build only; fades out, non-blocking) =====
+	local loader
+	if booting then
+		loader = Instance.new("Frame")
+		loader.Name = "BootLoader"; loader.AnchorPoint = Vector2.new(0.5, 0.5); loader.Position = UDim2.fromScale(0.5, 0.5)
+		loader.Size = UDim2.fromOffset(360, 124); loader.BackgroundColor3 = THEME.BgDeep; loader.BorderSizePixel = 0; loader.ZIndex = 40; loader.Parent = gui
+		corner(loader, 20); local lStroke = stroke(loader, THEME.AccentBright, 1.4, 0.1)
+		local lScale = Instance.new("UIScale"); lScale.Scale = math.clamp(targetScale(), 0.6, 1); lScale.Parent = loader
+		local lBadge = Instance.new("Frame"); lBadge.Size = UDim2.fromOffset(40, 40); lBadge.Position = UDim2.fromOffset(18, 16); lBadge.BackgroundColor3 = WHITE
+		lBadge.BorderSizePixel = 0; lBadge.Parent = loader; corner(lBadge, 12); grad(lBadge, THEME.Accent, THEME.Cyan, 45)
+		local lBadgeTxt = mkLabel(lBadge, "PA", 14, Enum.Font.GothamBlack, THEME.Knob, nil, UDim2.fromScale(1, 1), Enum.TextXAlignment.Center)
+		local lTitle = mkLabel(loader, T("title"), 17, Enum.Font.GothamBlack, THEME.TextMain, UDim2.fromOffset(70, 16), UDim2.new(1, -88, 0, 22))
+		local lSub = mkLabel(loader, T("subtitle"), 10, Enum.Font.GothamBold, THEME.TextAccent, UDim2.fromOffset(70, 38), UDim2.new(1, -88, 0, 14))
+		local lStatus = mkLabel(loader, T("boot_1"), 12, Enum.Font.GothamMedium, THEME.TextSub, UDim2.fromOffset(18, 68), UDim2.new(1, -36, 0, 18))
+		local trackL = Instance.new("Frame"); trackL.Size = UDim2.new(1, -36, 0, 8); trackL.Position = UDim2.fromOffset(18, 96)
+		trackL.BackgroundColor3 = THEME.SurfaceSoft; trackL.BorderSizePixel = 0; trackL.Parent = loader; corner(trackL, 4)
+		local fillL = Instance.new("Frame"); fillL.Size = UDim2.fromScale(0, 1); fillL.BackgroundColor3 = WHITE
+		fillL.BorderSizePixel = 0; fillL.Parent = trackL; corner(fillL, 4); grad(fillL, THEME.Accent, THEME.Cyan, 0)
+		task.spawn(function()
+			local function alive() return Hub.Running and Hub.UIGen == uiGen and gui.Parent ~= nil end
+			for i = 1, 4 do
+				if not alive() then return end
+				lStatus.Text = T("boot_" .. i)
+				TweenService:Create(fillL, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromScale(i / 4, 1) }):Play()
+				task.wait(0.26)
+			end
+			if not alive() then return end
+			local fi = TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			TweenService:Create(loader, fi, { BackgroundTransparency = 1 }):Play()
+			TweenService:Create(lStroke, fi, { Transparency = 1 }):Play()
+			TweenService:Create(lBadge, fi, { BackgroundTransparency = 1 }):Play()
+			for _, l in ipairs({ lBadgeTxt, lTitle, lSub, lStatus }) do TweenService:Create(l, fi, { TextTransparency = 1 }):Play() end
+			TweenService:Create(trackL, fi, { BackgroundTransparency = 1 }):Play()
+			TweenService:Create(fillL, fi, { BackgroundTransparency = 1 }):Play()
+			task.wait(0.26)
+			if not alive() then return end
+			pcall(function() loader:Destroy() end)
+			if Hub.UI then Hub.UI.Loader = nil end
+			booting = false
+			setOpen(true)
+		end)
+	end
+
+	Hub.UI = {
+		Gui = gui, Root = root, Notify = notify, Conns = uiConns,
+		OnlineLbl = onlineLbl, FpsVal = fpsVal, PingVal = pingVal, Bars = bars, UpLbl = upLbl, InfoLbl = infoLbl,
+		FloatBtn = floatBtn, Loader = loader, SnowLayer = snowLayer,
+		RefreshKeyLabels = refreshKeyLabels, SetOpen = setOpen, ApplyScale = applyScale, SelectTab = selectTab,
+	}
+	selectTab(activeTab)
+	Hub.Building = false
+end
+
+-- ================= STOP & LOOPS =================
+function Hub.Stop()
+	Hub.Running = false; Hub.Gen += 1
+	Hub.StopFly(); Hub.ClearPetLock(); Hub.RestoreFPS()
+	soulPending = {}; soulEquipQueued = false
+	for _, c in ipairs(Hub.Conns) do pcall(function() c:Disconnect() end) end; Hub.Conns = {}
+	Hub.WaitingKeybind = false
+	destroyUI(Hub.UI)
+	-- Safety net: remove any orphaned hub GUI left by an older build
+	for _, parent in ipairs({ CoreGui, lp:FindFirstChild("PlayerGui") }) do
+		if parent then pcall(function()
+			for _, g in ipairs(parent:GetChildren()) do if g.Name == "ProjectAces_ArmyPets_UI" then g:Destroy() end end
+		end) end
+	end
+	Hub.UI = nil
+end
+
+Hub.LoadConfig()
+Hub.BuildUI()
+if Hub.Flags.Fly then Hub.StartFly() end
+if Hub.Flags.FPSBoost then Hub.ApplyFPSBoost() end
+
+-- Accurate FPS counter via Heartbeat
+local fpsFrames, fpsLast = 0, os.clock()
+Hub.Conns[#Hub.Conns + 1] = RunService.Heartbeat:Connect(function()
+	fpsFrames += 1
+end)
+
+-- Stats loop
+task.spawn(function()
+	local gen = Hub.Gen
+	while Hub.Running and Hub.Gen == gen do
+		task.wait(0.8)
+		local now = os.clock()
+		local elapsed = math.max(0.05, now - fpsLast)
+		local fps = math.floor((fpsFrames / elapsed) + 0.5)
+		fpsFrames, fpsLast = 0, now
+		local ping = math.floor((Stats.Network.ServerStatsItem["Data Ping"] and Stats.Network.ServerStatsItem["Data Ping"]:GetValue()) or 0)
+		local ui = Hub.UI
+		if ui then
+			ui.OnlineLbl.Text = string.format("👥 %d ONLINE", #Players:GetPlayers())
+			ui.FpsVal.Text = tostring(fps)
+			ui.PingVal.Text = tostring(ping)
+			ui.UpLbl.Text = string.format("%s   %s", T("uptime"), fmtTime(now - Hub.StartClock))
+			ui.InfoLbl.Text = string.format("%s\t\t%s\n%s\t\t%s\n%s\t\t%d%%",
+				T("game_lbl"), GAME_NAME, T("lang_lbl"), (Hub.Lang == "th" and "ไทย" or "EN"), T("scale_lbl"), Hub.UIScalePct)
+			local norm = math.clamp(fps / 120, 0.15, 1)
+			for i = 1, #ui.Bars do
+				local jitter = math.clamp(norm + (math.random(-18, 18) / 100), 0.12, 1)
+				ui.Bars[i].Size = UDim2.new(0, 8, jitter, 0)
+			end
+		end
+	end
+end)
+
+-- Auto-Soul loop (throttled 0.2s choosePass)
+task.spawn(function()
+	local gen = Hub.Gen
+	while Hub.Running and Hub.Gen == gen do
+		if Hub.Flags.AutoSoul then pcall(Hub.SoulTick) end
+		task.wait(0.2)
+	end
+end)
+
+-- Pet hard-lock loop
+task.spawn(function()
+	local gen = Hub.Gen
+	while Hub.Running and Hub.Gen == gen do
+		if Hub.Flags.PetGod then scanPets(); lockPass() end
+		task.wait(math.clamp(tonumber(Hub.Flags.PetLockDelay) or 0.03, 0.01, 0.5))
+	end
+end)
+
+-- Farm & Punch loop
+task.spawn(function()
+	local gen, zoneIdx, lastZone, lastEquip = Hub.Gen, 1, 0, 0
+	while Hub.Running and Hub.Gen == gen do
+		if Hub.Flags.AutoFarm and (os.clock() - lastZone >= Hub.Flags.FarmTime) then
+			local z = (Hub.Flags.FarmZone > 0) and Hub.Flags.FarmZone or zoneIdx
+			warpToZone(z); zoneIdx = (zoneIdx % ZONE_COUNT) + 1; lastZone = os.clock()
+		end
+		if Hub.Flags.AutoPunch then punchOnce() end
+		if Hub.Flags.AutoEquipBest and (os.clock() - lastEquip >= Hub.Flags.EquipDelay) then
+			pcall(function() ArmyAction:FireServer("EquipBest") end); lastEquip = os.clock()
+		end
+		task.wait(0.15)
+	end
+end)
+
+-- Drum & Multipliers loop
+task.spawn(function()
+	local gen = Hub.Gen
+	while Hub.Running and Hub.Gen == gen do
+		patchNumber("CmdRate", Hub.Patch.Cmd, Hub.Flags.DrumMult)
+		patchNumber("Income", Hub.Patch.Income, Hub.Flags.MoneyMult)
+		if Hub.Flags.AutoDrum then
+			local target = drumTarget(); local c = char()
+			if target and c then pcall(function() c:PivotTo(target.CFrame + Vector3.new(0, 2.5, 0)) end) end
+			pcall(function() ArmyAction:FireServer("Drum") end)
+		end
+		task.wait(0.4)
+	end
+end)
+
+-- Player & Anti-AFK loop
+task.spawn(function()
+	local gen, lastAFK = Hub.Gen, os.clock()
+	while Hub.Running and Hub.Gen == gen do
+		local hm = hmd()
+		if hm then
+			if Hub.Flags.SpeedOn then hm.WalkSpeed = Hub.Flags.Speed end
+			if Hub.Flags.JumpOn then hm.JumpPower = Hub.Flags.Jump; hm.UseJumpPower = true end
+			if Hub.Flags.God then hm.Health = hm.MaxHealth end
+		end
+		if Hub.Flags.AntiAFK and (os.clock() - lastAFK >= Hub.Flags.AFKInterval) then
+			afkTick(); lastAFK = os.clock()
+		end
+		task.wait(0.25)
+	end
+end)
